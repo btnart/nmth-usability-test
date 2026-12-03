@@ -1,0 +1,1477 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>臺史博 Web 導覽系統｜後臺原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   臺史博 Web 導覽系統・後臺原型
+   頁面與欄位依據：FigJam「後臺功能架構（由前臺畫面反推）」第二版
+   fileKey Gh5QiuHbsssLIhcycOYj7I ＋ docs/stage2-後臺架構-依據查核-2026-12-01.md
+   七組 29 頁＋後臺登入；前臺預覽直接 iframe ../b/index.html（B 版原型）
+   ===================================================================== */
+:root{
+  --brand:#2E5C6E; --brand-6:#3C6E82; --brand-soft:#E4EBEE; --brand-line:#BCCDD4;
+  --gold:#AB883A; --gold-soft:#F6EFDE;
+  --bg:#F2F4F6; --panel:#FFFFFF; --line:#E2E6EA; --line-2:#EDF0F3;
+  --ink:#16191C; --text:#3B4248; --muted:#6C757D; --faint:#9AA3AB;
+  --ok:#2F7A4F; --ok-soft:#E8F3EC; --warn:#A5632A; --warn-soft:#FBF0E4;
+  --bad:#B0453C; --bad-soft:#FBECEA;
+  --feed:#EFF4F0; --feed-line:#C4D8C8; --feed-ink:#3E6B48;
+  --r:8px; --r2:12px;
+  --sh:0 1px 2px rgba(16,24,32,.06),0 1px 3px rgba(16,24,32,.04);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;text-align:left}
+a{color:var(--brand);text-decoration:none}
+img{display:block;max-width:100%}
+.ic{display:inline-block;vertical-align:-2px}
+
+/* ---------- 外框 ---------- */
+#top{position:fixed;inset:0 0 auto 0;height:52px;background:var(--brand);color:#fff;display:flex;align-items:center;gap:16px;padding:0 16px;z-index:40}
+#top .logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;letter-spacing:.3px;padding-right:16px;border-right:1px solid rgba(255,255,255,.22)}
+#top .logo span{width:26px;height:26px;border-radius:7px;background:#fff;color:var(--brand);display:grid;place-items:center;font-size:12px;font-weight:700}
+#top .env{font-size:12px;color:#CFE0E6;background:rgba(255,255,255,.12);border-radius:20px;padding:2px 10px}
+#top .sp{flex:1}
+#top .tbtn{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--r);color:#fff;font-size:13px}
+#top .tbtn:hover{background:rgba(255,255,255,.14)}
+#top .pub{background:var(--gold);font-weight:500}
+#top .pub:hover{background:#9A7A33}
+#top .me{display:flex;align-items:center;gap:8px;font-size:13px}
+#top .me b{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;font-size:12px;font-weight:500}
+
+#side{position:fixed;top:52px;bottom:0;left:0;width:236px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;z-index:30;padding-bottom:28px}
+#side::-webkit-scrollbar{width:8px} #side::-webkit-scrollbar-thumb{background:#DCE1E6;border-radius:4px}
+.navgrp{padding:14px 14px 4px;font-size:11px;font-weight:700;letter-spacing:1.2px;color:var(--faint)}
+#side a.nv{display:flex;align-items:center;gap:9px;margin:1px 8px;padding:8px 10px;border-radius:var(--r);color:var(--text);font-size:13.5px;line-height:1.35}
+#side a.nv:hover{background:var(--line-2)}
+#side a.nv.on{background:var(--brand-soft);color:var(--brand);font-weight:700}
+#side a.nv .d{width:5px;height:5px;border-radius:50%;background:#C8CFD5;flex:0 0 auto}
+#side a.nv.on .d{background:var(--brand)}
+#side a.nv.sub{margin-left:22px;font-size:13px;color:var(--muted)}
+#side .nvtag{margin-left:auto;font-size:10px;font-weight:500;color:var(--faint);background:var(--line-2);border-radius:4px;padding:1px 5px}
+
+#main{margin:52px 0 0 236px;min-height:calc(100vh - 52px)}
+.wrap{max-width:1720px;padding:22px 32px 80px}
+.crumb{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.crumb a{color:var(--muted)} .crumb a:hover{color:var(--brand)}
+h1{font-size:23px;font-weight:700;color:var(--ink);line-height:1.3}
+.h1row{display:flex;align-items:flex-start;gap:14px;margin-bottom:6px}
+.h1row .sp{flex:1}
+.lede{font-size:13px;color:var(--muted);margin-bottom:18px;max-width:72ch}
+.sect{margin-top:26px}
+h2{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+h2 em{font-style:normal;font-size:12px;font-weight:400;color:var(--muted)}
+h3{font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:8px}
+
+/* ---------- 卡片、表單 ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--sh)}
+.card+.card{margin-top:14px}
+.card .hd{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line-2)}
+.card .hd b{font-size:14px;color:var(--ink)} .card .hd .sp{flex:1}
+.card .bd{padding:16px}
+.card .ft{padding:12px 16px;border-top:1px solid var(--line-2);background:#FAFBFC;border-radius:0 0 var(--r2) var(--r2);display:flex;align-items:center;gap:10px}
+
+.f{display:grid;grid-template-columns:160px 1fr;gap:14px 18px;align-items:start}
+.f.w{grid-template-columns:200px 1fr}
+.f>label{padding-top:8px;font-size:13px;color:var(--text);line-height:1.5}
+.f>label .req{color:var(--bad);margin-left:2px}
+.f>label small{display:block;font-size:11.5px;color:var(--faint);font-weight:400;line-height:1.45;margin-top:1px}
+.fv{min-width:0}
+.hint{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.5}
+.inp,select.inp,textarea.inp{width:100%;background:#fff;border:1px solid #D4D9DE;border-radius:var(--r);padding:7px 10px;font-size:13.5px;color:var(--ink);min-height:36px}
+.inp:focus{outline:2px solid var(--brand-line);outline-offset:-1px;border-color:var(--brand-6)}
+textarea.inp{min-height:92px;line-height:1.7;resize:vertical}
+.inp.s{width:120px} .inp.m{width:240px} .inp.xs{width:84px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row.t{align-items:flex-start}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px}
+.sw i{width:38px;height:22px;border-radius:11px;background:#CBD2D8;position:relative;transition:.15s;flex:0 0 auto}
+.sw i::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{background:var(--brand)} .sw.on i::after{left:18px}
+.chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
+.chk input{width:15px;height:15px;accent-color:var(--brand)}
+
+/* 按鈕 */
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:var(--r);border:1px solid #D4D9DE;background:#fff;color:var(--text);font-size:13.5px;white-space:nowrap}
+.b:hover{background:#F6F8F9;border-color:#C2C9D0}
+.b.p{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:500} .b.p:hover{background:var(--brand-6)}
+.b.g{background:var(--gold);border-color:var(--gold);color:#fff;font-weight:500} .b.g:hover{background:#9A7A33}
+.b.d{color:var(--bad);border-color:#E7C9C5} .b.d:hover{background:var(--bad-soft)}
+.b.s{height:30px;padding:0 10px;font-size:12.5px}
+.b.q{border:0;color:var(--brand);padding:0 8px} .b.q:hover{background:var(--brand-soft)}
+.b[disabled]{opacity:.45;cursor:not-allowed}
+
+/* 標籤 */
+.tag{display:inline-flex;align-items:center;gap:4px;height:21px;padding:0 7px;border-radius:5px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.tag.on{background:var(--ok-soft);color:var(--ok)}
+.tag.off{background:#EEF1F3;color:var(--muted)}
+.tag.wait{background:var(--warn-soft);color:var(--warn)}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.ai{background:#EDEAF6;color:#5B4C97}
+.tag.brand{background:var(--brand-soft);color:var(--brand)}
+.tag.gold{background:var(--gold-soft);color:#8A6B23}
+.tag.feed{background:var(--feed);color:var(--feed-ink);border:1px solid var(--feed-line)}
+
+/* 官網擷取：不可編輯 */
+.feedbox{background:var(--feed);border:1px dashed var(--feed-line);border-radius:var(--r);padding:10px 12px}
+.feedbox .fl{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--feed-ink);font-weight:500;margin-bottom:8px}
+.feedbox .fl .sp{flex:1}
+.feedbox .fv2{color:var(--ink);font-size:13.5px;line-height:1.7}
+.feedbox .fv2 p+p{margin-top:6px}
+.feedbox dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+.feedbox dt{color:var(--muted)} .feedbox dd{color:var(--ink)}
+.feedsrc{font-size:11.5px;color:var(--muted);margin-top:8px;padding-top:8px;border-top:1px dashed var(--feed-line);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* 表格 */
+.tw{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;font-weight:500;font-size:12px;color:var(--muted);padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:#FAFBFC}
+table.t td{padding:10px 12px;border-bottom:1px solid var(--line-2);vertical-align:middle;color:var(--text)}
+table.t tr:last-child td{border-bottom:0}
+table.t tbody tr:hover{background:#FAFBFC}
+table.t td.n{color:var(--ink);font-weight:500}
+table.t td.num{font-family:Roboto,sans-serif;color:var(--muted);font-size:13px;white-space:nowrap}
+table.t td.act{text-align:right;white-space:nowrap}
+.drag{color:#C2C9D0;cursor:grab;font-size:15px;line-height:1;user-select:none}
+.thumb{width:46px;height:34px;border-radius:5px;object-fit:cover;background:var(--line-2);flex:0 0 auto}
+.cellimg{display:flex;align-items:center;gap:10px}
+
+/* 工具列 */
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tools .sp{flex:1}
+.search{position:relative}
+.search .inp{padding-left:30px;width:240px}
+.search svg{position:absolute;left:9px;top:10px;opacity:.45}
+
+/* 語言分頁 */
+.lang{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.lang button{display:flex;align-items:center;gap:6px;padding:8px 14px;font-size:13.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.lang button:hover{color:var(--text)}
+.lang button.on{color:var(--brand);font-weight:700;border-bottom-color:var(--brand)}
+.lang .dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.lang .dot.w{background:#D9B35C} .lang .dot.x{background:#D4DAE0}
+
+/* 分頁籤（頁內） */
+.tabs{display:flex;gap:4px;background:var(--line-2);padding:3px;border-radius:9px;margin-bottom:16px;width:max-content;max-width:100%;overflow-x:auto}
+.tabs button{padding:6px 14px;border-radius:7px;font-size:13.5px;color:var(--muted);white-space:nowrap}
+.tabs button.on{background:#fff;color:var(--ink);font-weight:500;box-shadow:var(--sh)}
+
+/* 兩欄：編輯 ＋ 前臺預覽 */
+.split{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,26vw,460px);gap:22px;align-items:start}
+.pv{position:sticky;top:70px}
+.pv .pvhd{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.pv .pvhd .sp{flex:1}
+.pvbox{background:#1E2328;border-radius:22px;padding:9px;box-shadow:0 10px 30px -8px rgba(16,24,32,.3)}
+.pvbox iframe{width:100%;height:min(820px,calc(100vh - 150px));min-height:560px;border:0;border-radius:14px;background:#fff;display:block}
+.pvfoot{font-size:11.5px;color:var(--faint);margin-top:8px;line-height:1.55}
+
+/* 提示列 */
+.note{display:flex;gap:9px;align-items:flex-start;border-radius:var(--r);padding:10px 13px;font-size:12.5px;line-height:1.65}
+.note.i{background:#EEF3F6;color:#2B4D5C}
+.note.w{background:var(--warn-soft);color:#7D4A1E}
+.note.k{background:var(--ok-soft);color:#245F3E}
+.note b{font-weight:700}
+.note+.note{margin-top:8px}
+
+/* 無障礙檢核 */
+.a11y{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.a11y .hd{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#FAFBFC;font-size:12.5px;font-weight:500;color:var(--ink);border-bottom:1px solid var(--line-2)}
+.a11y ul{list-style:none;padding:6px 0}
+.a11y li{display:flex;align-items:center;gap:9px;padding:6px 12px;font-size:13px}
+.a11y li .s{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;color:#fff;flex:0 0 auto}
+.a11y li.ok .s{background:var(--ok)} .a11y li.no .s{background:var(--bad)} .a11y li.na .s{background:#C2C9D0}
+.a11y li .sp{flex:1}
+.a11y li.no{color:var(--bad)}
+
+/* 教學短影片 */
+.howto{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--brand);background:var(--brand-soft);border-radius:20px;padding:4px 11px 4px 8px}
+.howto:hover{background:#D5E0E5}
+
+/* 版本紀錄 */
+.ver{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ver b{font-weight:500;color:var(--text)}
+
+/* 地圖編輯 */
+.mapedit{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,21vw,380px);gap:18px;align-items:start}
+.mapcanvas{position:relative;background:#F7F8F9;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+.mapcanvas img{width:100%;display:block}
+.mapcanvas .pin{position:absolute;transform:translate(-50%,-100%);min-width:24px;height:24px;padding:0 5px;border-radius:12px;background:var(--brand);color:#fff;font:700 11px Roboto,sans-serif;display:grid;place-items:center;box-shadow:0 2px 5px rgba(16,24,32,.3);cursor:grab}
+.mapcanvas .pin::after{content:'';position:absolute;left:50%;top:100%;margin-left:-4px;border:5px solid transparent;border-top-color:var(--brand);border-bottom:0}
+.mapcanvas .pin.sel{background:var(--gold);color:#1A1A1A;z-index:3;transform:translate(-50%,-100%) scale(1.15)}
+.mapcanvas .pin.sel::after{border-top-color:var(--gold)}
+.mapcanvas .pin.tbd{background:#fff;color:var(--warn);border:1.5px dashed var(--warn)}
+.mapcanvas .pin.tbd::after{border-top-color:var(--warn)}
+.mapcanvas .pin.fac{background:#6C757D;border-radius:6px} .mapcanvas .pin.fac::after{border-top-color:#6C757D}
+.mapcanvas .room{position:absolute;border:1.5px solid var(--brand);background:rgba(46,92,110,.1);border-radius:3px}
+.mapcanvas .room b{position:absolute;top:-9px;left:6px;background:var(--brand);color:#fff;font-size:10px;font-weight:500;padding:1px 6px;border-radius:3px;white-space:nowrap}
+.pinlist{border:1px solid var(--line);border-radius:var(--r);max-height:430px;overflow-y:auto}
+.pinlist button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;font-size:12.5px;border-bottom:1px solid var(--line-2);color:var(--text)}
+.pinlist button:hover{background:#FAFBFC}
+.pinlist button.on{background:var(--brand-soft);color:var(--brand);font-weight:500}
+.pinlist button .no{font:500 11px Roboto,sans-serif;color:var(--faint);min-width:26px}
+.pinlist button .sp{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 統計 */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:14px 16px;box-shadow:var(--sh)}
+.kpi .k{font-size:12px;color:var(--muted)}
+.kpi .v{font:700 26px/1.25 Roboto,"Noto Sans TC",sans-serif;color:var(--ink);margin-top:2px}
+.kpi .t{font-size:11.5px;color:var(--ok)} .kpi .t.dn{color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;font-size:12.5px}
+.bar .tr{height:9px;border-radius:5px;background:var(--line-2);overflow:hidden}
+.bar .tr i{display:block;height:100%;border-radius:5px;background:var(--brand)}
+.bar .tr i.g{background:var(--gold)}
+.bar .vv{text-align:right;font:500 12.5px Roboto,sans-serif;color:var(--muted)}
+
+/* 登入頁 */
+#login{position:fixed;inset:0;background:#E8EAED url('../b/assets-b/map-site-v2.png') center/cover no-repeat;display:grid;place-items:center;z-index:60}
+#login .ov{position:absolute;inset:0;background:rgba(32,46,53,.72)}
+#login .bx{position:relative;width:364px;background:#fff;border-radius:16px;padding:28px;box-shadow:0 24px 60px -12px rgba(0,0,0,.45)}
+#login h2{font-size:18px;margin-bottom:2px;display:block}
+#login .sub{font-size:12.5px;color:var(--muted);margin-bottom:20px}
+#login .f2{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+#login .f2 label{font-size:12.5px;color:var(--text)}
+#login .b{width:100%;height:40px;margin-top:6px}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.muted{color:var(--muted)} .ink{color:var(--ink)} .sm{font-size:12px}
+.mt8{margin-top:8px} .mt12{margin-top:12px} .mt16{margin-top:16px} .mb8{margin-bottom:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+</style>
+</head>
+<body>
+<div id="top">
+  <div class="logo"><span>臺史</span>Web 導覽系統　後臺</div>
+  <div class="env">原型展示・資料為示意</div>
+  <div class="sp"></div>
+  <button class="tbtn" onclick="toast('介面語言切換（後臺操作介面本身的語言）')">
+    <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg>繁體中文</button>
+  <button class="tbtn pub" onclick="toast('發布更新：把草稿的異動一次推上前臺（原型不實作）')">發布更新</button>
+  <div class="me"><b>陳</b>陳小姐・內容編輯</div>
+</div>
+<nav id="side" aria-label="後臺功能"></nav>
+<main id="main"><div class="wrap" id="view"></div></main>
+<div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(22,25,28,.92);color:#fff;font-size:13px;padding:11px 18px;border-radius:10px;z-index:80;display:none;max-width:560px;line-height:1.6"></div>
+<script>
+/* =====================================================================
+   1. 資料：取自前臺原型 src/app-b.html（展覽、導覽、路線、手語、FAQ、活動、設施）
+   ===================================================================== */
+/* 前臺原型 B 版：本機讀 ../b/，發布到 here.now 時讀已發布的前臺站（同一份檔案，兩邊都能跑） */
+const FE=location.hostname.endsWith('here.now')?'https://pure-jubilee-8hwd.here.now/':'../b/';
+const A=p=>FE+'assets-b/'+p;
+const SYNC='2026-12-03 09:10';          /* 官網擷取的最後同步時間（示意） */
+
+const EX=[
+ {k:'perm',n:'斯土斯民：臺灣的故事',type:'常設展',fl:'2F 常設展廳',date:'常設',card:'ex-permanent.jpg',
+  on:1,guide:41,sign:30,lang:{zh:1,en:1,ja:1,ko:1},go:'ex:perm'},
+ {k:'zj',n:'萬相天后：臺灣媽祖信仰文化特展',type:'特展',fl:'4F 第一特展室',date:'2026.10.13 – 2027.05.16',card:'mazu.jpg',
+  on:1,guide:6,sign:0,lang:{zh:1,en:2,ja:2,ko:0},go:'ex:zj'},
+ {k:'asia',n:'邊界之外‧島嶼之中：當代臺灣非公民的故事特展',type:'特展',fl:'4F 第三特展室',date:'2026.09.15 – 2027.04.11',card:'bd-7.jpg',
+  on:1,guide:6,sign:0,lang:{zh:1,en:2,ja:0,ko:0},go:'ex:asia'},
+ {k:'next',n:'（下一檔特展）臺灣女人',type:'特展',fl:'4F 第二特展室',date:'2027.06.05 – 2027.11.28',card:'theme-4.jpg',
+  on:0,guide:0,sign:0,lang:{zh:0,en:0,ja:0,ko:0},go:''},
+];
+const UNITS=['一、臺灣，交會之島','二、最初的抵岸','三、倚海而生的島與人','四、山海之間的共存與競逐','五、新秩序下的苦悶與夢想','六、走向民主這條路','七、大家的博物館'];
+/* 導覽內容：no 空字串＝沒有語音、不配編號（2026-11-20 規則）。lang 0未建 1已審 2AI翻譯 3原文已改 */
+const GUIDE=[
+ {id:'gall',no:'',n:'斯土斯民：臺灣的故事（展覽總說）',ex:'perm',u:-1,kind:'文字',fl:'2F',zone:'常設展廳',d:0,sv:'',on:1,alt:1,lang:{zh:1,en:1,ja:1,ko:1}},
+ {id:'gu0',no:'',n:'一、臺灣，交會之島（單元總說）',ex:'perm',u:0,kind:'文字',fl:'2F',zone:'常設展廳',d:0,sv:'3',on:1,alt:1,lang:{zh:1,en:1,ja:2,ko:2}},
+ {id:'g01',no:'',n:'舊石器時代：第一批臺灣人群之謎',ex:'perm',u:0,kind:'文字',fl:'2F',zone:'臺灣，交會之島',d:187,sv:'4',on:1,alt:1,lang:{zh:1,en:1,ja:2,ko:2}},
+ {id:'g02',no:'',n:'新石器時代：新移民帶來了新科技',ex:'perm',u:0,kind:'文字',fl:'2F',zone:'臺灣，交會之島',d:0,sv:'',on:1,alt:0,lang:{zh:1,en:2,ja:2,ko:0}},
+ {id:'gu2',no:'',n:'三、倚海而生的島與人（單元總說）',ex:'perm',u:2,kind:'文字',fl:'2F',zone:'常設展廳',d:0,sv:'8',on:1,alt:1,lang:{zh:1,en:1,ja:1,ko:1}},
+ {id:'gu4',no:'',n:'五、新秩序下的苦悶與夢想（單元總說）',ex:'perm',u:4,kind:'文字',fl:'2F',zone:'常設展廳',d:0,sv:'21',on:1,alt:1,lang:{zh:1,en:3,ja:2,ko:2}},
+ {id:'mz1',no:'803',n:'海濱神姑：海口女巫的天后之路',ex:'zj',u:0,kind:'語音',fl:'4F',zone:'第一特展室',d:110,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:2,ko:0}},
+ {id:'mz2',no:'806',n:'海上福星：媽祖信仰傳播的航跡',ex:'zj',u:1,kind:'語音',fl:'4F',zone:'第一特展室',d:115,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:2,ko:0}},
+ {id:'mz3',no:'807',n:'盛裝駕到：千變萬化的臺灣天后',ex:'zj',u:2,kind:'語音',fl:'4F',zone:'第一特展室',d:120,sv:'',on:1,alt:0,lang:{zh:1,en:2,ja:0,ko:0}},
+ {id:'mz4',no:'817',n:'萬年香火：當靈力鑄化為聖物',ex:'zj',u:3,kind:'語音',fl:'4F',zone:'第一特展室',d:125,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:2,ko:0},maint:1},
+ {id:'mz5',no:'819',n:'善願必佑：在當代與媽祖相遇',ex:'zj',u:4,kind:'語音',fl:'4F',zone:'第一特展室',d:130,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:2,ko:0}},
+ {id:'mz6',no:'820',n:'你心裡的媽祖，是哪一種樣子（結語）',ex:'zj',u:5,kind:'文字',fl:'4F',zone:'第一特展室',d:95,sv:'',on:0,alt:1,lang:{zh:1,en:0,ja:0,ko:0}},
+ {id:'bd0',no:'431',n:'零、非關公民歷史教室',ex:'asia',u:0,kind:'語音',fl:'4F',zone:'走廊延伸展區',d:100,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:0,ko:0}},
+ {id:'bd1',no:'432',n:'一、時代浪潮下的移動：跨越邊界的生命印記',ex:'asia',u:1,kind:'語音',fl:'4F',zone:'第三特展室',d:105,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:0,ko:0}},
+ {id:'bd2',no:'433',n:'二、看不見的邊界',ex:'asia',u:2,kind:'語音',fl:'4F',zone:'第三特展室',d:110,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:0,ko:0}},
+ {id:'bd3',no:'434',n:'三、At Home',ex:'asia',u:3,kind:'語音',fl:'4F',zone:'第三特展室',d:115,sv:'',on:1,alt:0,lang:{zh:1,en:2,ja:0,ko:0}},
+ {id:'bd4',no:'435',n:'四、邊界上的未盡旅程',ex:'asia',u:4,kind:'語音',fl:'4F',zone:'第三特展室',d:120,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:0,ko:0}},
+ {id:'bd5',no:'436',n:'讓邊界變窄，還是讓關係展開（結語）',ex:'asia',u:5,kind:'文字',fl:'4F',zone:'第三特展室',d:95,sv:'',on:1,alt:1,lang:{zh:1,en:2,ja:0,ko:0}},
+];
+/* 手語影片：館方 30 支，自有順序；對不到展區的點位待確認（2026-12-01 決議） */
+const SIGN=[
+ {no:1,n:'歡迎來到國立臺灣歷史博物館',u:-1,d:173,src:'參觀前先聽',pin:'1F 入口大廳',tbd:0,on:1},
+ {no:2,n:'臺灣人群像',u:0,d:89,src:'',pin:'',tbd:1,on:1},
+ {no:3,n:'臺灣，交會之島',u:0,d:101,src:'一、臺灣，交會之島（單元總說）',pin:'2F (661,180)',tbd:0,on:1},
+ {no:4,n:'舊石器時代',u:0,d:187,src:'舊石器時代：第一批臺灣人群之謎',pin:'2F (745,527)',tbd:0,on:1},
+ {no:8,n:'倚海而生的島與人',u:2,d:120,src:'三、倚海而生的島與人（單元總說）',pin:'2F (1026,564)',tbd:0,on:1},
+ {no:11,n:'山海之間的共存與競逐 3',u:3,d:74,src:'',pin:'',tbd:1,on:1},
+ {no:12,n:'山海之間的共存與競逐 4',u:3,d:108,src:'',pin:'',tbd:1,on:1},
+ {no:21,n:'新秩序下的苦悶與夢想 5',u:4,d:152,src:'五、新秩序下的苦悶與夢想（單元總說）',pin:'2F (537,489)',tbd:0,on:1},
+ {no:23,n:'新秩序下的苦悶與夢想 7',u:4,d:94,src:'',pin:'',tbd:1,on:1},
+ {no:27,n:'二二八事件',u:5,d:98,src:'228・陳澄波遺物',pin:'2F (190,560)',tbd:0,on:1},
+ {no:30,n:'大家的博物館',u:6,d:90,src:'',pin:'',tbd:1,on:0},
+];
+const ROUTES=[
+ {k:'must',n:'必看之物',st:14,card:'theme-1.jpg',on:1,fl:'2F 常設展廳',desc:'博物館研究員私心推薦的經典藏品，背後反映獨特的歷史記憶、人物真切的生命經歷，或在地視角的投射。'},
+ {k:'listen',n:'「聽」的臺灣史',st:13,card:'theme-4.jpg',on:1,fl:'2F 常設展廳',desc:'歌謠、唸詞、流行歌，穿越數百年的聲音，留下特殊歷史情境的當下痕跡。'},
+ {k:'touch',n:'「摸」的臺灣史',st:7,card:'theme-5.jpg',on:1,fl:'2F 常設展廳',desc:'7 大觸摸展件與點字展臺，為視覺不便的夥伴打造，也讓大家用不同感官體驗臺灣史。'},
+];
+const STOPS=[  /* 「聽」的臺灣史站點（節錄）：站序、站名、對應導覽、停留、點位 */
+ {i:1,id:'rs_l_place',n:'地名記憶了相遇故事',g:'221 地名記憶了相遇故事',st:'2 分',pin:'2F (1251,820)',img:'work-hero.jpg'},
+ {i:2,id:'rs_l_dutch',n:'部落傳唱的荷蘭歌',g:'222 部落傳唱的荷蘭歌',st:'3 分',pin:'2F (745,527)',img:'player-photo.jpg'},
+ {i:3,id:'rs_l_tangshan',n:'唐山過臺灣唸謠',g:'223 唐山過臺灣唸謠',st:'3 分',pin:'2F (1026,564)',img:'work-4.jpg'},
+ {i:4,id:'rs_l_asai',n:'淺井惠倫採集平埔歌曲',g:'224 淺井惠倫採集平埔歌曲',st:'2 分',pin:'2F (679,530)',img:'work-5.jpg'},
+ {i:5,id:'rs_l_forest',n:'林業勞動歌',g:'（未對應）',st:'2 分',pin:'2F (689,302)',img:'work-5.jpg'},
+ {i:6,id:'rs_l_malan',n:'馬蘭阿美群的歌謠',g:'226 馬蘭阿美群的歌謠',st:'3 分',pin:'2F (537,489)',img:'work-5.jpg'},
+ {i:7,id:'rs_l_tca',n:'臺灣文化協會會歌',g:'228 臺灣文化協會會歌',st:'3 分',pin:'2F (362,404)',img:'work-5.jpg'},
+];
+const FAQ=[
+ ['幾點開門？哪天休館？','開放時間 09:00–17:00，<b>週一休館</b>。','參觀資訊'],
+ ['館內有東西吃嗎？','館內只有一間咖啡廳。','餐飲與設施'],
+ ['館內有 ATM 嗎？','館內<b>沒有 ATM</b>，需要現金請先準備好。','餐飲與設施'],
+ ['有 Wi-Fi 嗎？','有，使用 iTaiwan。連線約 30 分鐘會自動登出，建議出發前先把導覽內容離線預載。<br>〔連結：去離線預載〕','導覽系統'],
+ ['可以借輪椅嗎？','可以，1F 服務臺<b>免費借用</b>。','無障礙'],
+ ['廁所在哪裡？','打開地圖，點「廁所」就能帶你過去。<br>〔連結：打開地圖〕','餐飲與設施'],
+ ['聽不到或不方便說話，怎麼溝通？','服務臺與志工備有筆談服務，可以直接寫字溝通。','無障礙'],
+ ['離館要走哪個門？','離館請走 <b>6 號門</b>，入館的 8 號門只能進、不能出。<br>〔連結：看離館與交通〕','交通'],
+ ['要搭計程車在哪裡上車？','館區沒有固定叫車區，請到<b>洽公停車場</b>上車。','交通'],
+];
+const EVENTS=[
+ {n:'定時導覽',where:'展示教育大樓 1F 服務臺',info:'約 50–60 分鐘・每場上限 40 人',how:'先到售票中心登記，或出發前 10 分鐘到服務臺候補',s:'10:30、14:30',pin:'1F 服務臺 (1200,630)'},
+ {n:'VR 再現製造所',where:'4F VR 再現製造所',info:'每場約 17 分鐘・每場 6 席（含輪椅 1 席）',how:'免費・現場排隊報名',s:'09:30、10:15、11:00、14:00、14:45、15:30',pin:'4F 待確認'},
+ {n:'時光車站－火車劇場',where:'1F 時光車站',info:'每場約 10 分鐘・32 席＋1 無障礙席',how:'平日現場排隊；假日（含寒暑假）開館後現場預約',s:'09:30 起每 30 分一場，共 12 場',pin:'1F 時光車站 (768,495)'},
+ {n:'圓形劇場《斯土斯民》',where:'1F 圓形劇場',info:'每場 11 分鐘・138 席（含 6 席輪椅位）',how:'依現場公告',s:'09:30、10:30、11:30、13:30、14:30、15:30、16:30',pin:'1F 圓形劇場 (1000,468)'},
+ {n:'兒童廳',where:'1F 兒童廳',info:'每場限 100 人（含陪同者）',how:'依現場公告',s:'09:30、11:00、13:30、15:00',pin:'1F 兒童廳 (338,412)'},
+];
+const FACTYPES=[['wc','廁所',12],['elev','電梯',5],['stair','樓梯',6],['door','出入口',5],['exit','出口',2],['info','服務臺',1],['bag','寄物',1],['shop','商店',1],['cafe','輕食區',1],['kids','兒童廳',1],['train','時光車站',1],['spot','景點',6],['park','停車場',2],['bus','公車站',1],['bike','YouBike',1]];
+const FACS_1F=[['info','服務臺',1200,630,'大廳右側 i 標誌'],['door','場館入口（8 號門）',928,885,'只能進、不能出'],['exit','場館出口（6 號門）',110,727,'離館請走這裡'],['elev','電梯',635,730,''],['stair','樓梯',275,812,''],['stair','樓梯',1055,860,''],['wc','廁所',570,829,''],['wc','廁所',455,364,''],['bag','寄物',367,852,''],['spot','圓形劇場',1000,468,''],['kids','兒童廳',338,412,'親子同樂的互動展區，入場場次見首頁「本日活動」'],['train','時光車站',768,495,'火車劇場，每場約 10 分鐘'],['shop','商店',535,450,'紀念品與出版品'],['cafe','輕食區',1135,808,'館內唯一可以吃東西的地方']];
+const PIN2F=[['221',1251,820,0],['222',745,527,0],['223',1026,564,0],['224',679,530,0],['225',689,302,0],['226',537,489,0],['227',485,370,0],['228',362,404,0],['229',276,185,0],['230',218,621,0],['231',653,625,0],['232',195,650,0],['233',190,840,0],['202',1247,710,0],['203',835,628,0],['204',944,276,0],['205',1084,444,0],['206',1382,376,0],['207',703,458,0],['208',525,454,0],['209',534,406,0],['210',373,353,0],['211',249,545,0],['212',698,637,0],['213',190,560,0],['214',230,900,0],['215',770,805,0],['241',1174,539,0],['242',1112,377,0],['243',1288,440,0],['244',421,486,0],['245',292,560,0],['246',300,705,0],['手2',1180,250,1],['手11',900,900,1],['手12',430,700,1],['手23',600,200,1],['手30',1000,150,1]];
+const PIN4F=[['803',1144,559,0],['806',922,724,0],['807',1019,634,0],['817',1257,635,0],['819',1397,641,0],['820',1390,546,0],['431',480,452,0],['432',127,367,0],['433',189,447,0],['434',236,357,0],['435',251,428,0],['436',251,492,0]];
+const LANGS=[['zh','繁體中文','zh-TW'],['en','English','en'],['ja','日本語','ja'],['ko','한국어','ko']];
+const LN={zh:'繁中',en:'英',ja:'日',ko:'韓'};
+const TRACK_LANGS=[['中文','zh-TW','繁體中文'],['英文','en','English'],['日文','ja','日本語'],['韓文','ko','한국어'],['臺灣台語','nan-TW','繁體中文'],['客語','hak-TW','繁體中文']];
+
+/* =====================================================================
+   2. 共用元件
+   ===================================================================== */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mmss=s=>s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'—';
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast._);toast._=setTimeout(()=>t.style.display='none',2600);}
+const S={lang:'en',tab:{},sel:{},floor:'2F'};
+
+/* 官網擷取的唯讀資訊塊：一定要有去處（到官網修改）與最後同步時間 */
+function feed(title,rowsHtml,note){
+  return `<div class="feedbox">
+    <div class="fl"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      官網擷取・此處不可編輯${title?'：'+esc(title):''}<span class="sp"></span>
+      <button class="b s" onclick="toast('重新向官網同步這一區的資料（原型不實作）')">重新同步</button></div>
+    <div class="fv2">${rowsHtml}</div>
+    <div class="feedsrc">來源：本館官網　最後同步 ${SYNC}　<a href="#" onclick="toast('開新視窗到本館官網對應的編輯頁');return false">到官網修改 ↗</a>${note?'　'+esc(note):''}</div>
+  </div>`;
+}
+/* 語言分頁（切換要編輯哪一個語言版本） */
+function langTabs(st){
+  const d=l=>{const v=st[l];return v===1?'<i class="dot"></i>':v===2?'<i class="dot w"></i>':v===3?'<i class="dot w"></i>':'<i class="dot x"></i>';};
+  return `<div class="lang">${LANGS.map(([k,n])=>`<button class="${S.lang===k?'on':''}" onclick="S.lang='${k}';render()">${d(k)}${n}</button>`).join('')}
+   <span style="margin-left:auto;align-self:center;font-size:11.5px;color:var(--faint)">● 已審核　● AI 翻譯／原文已改　○ 未建立</span></div>`;
+}
+/* 並排雙欄：左＝繁中（唯讀對照）、右＝目標語（可編輯）。UX 顧問建議：分頁逼人憑記憶比對，錯誤率高 */
+function bilingual(label,zhVal,tgtVal,state,opt){
+  opt=opt||{};const tgt=LANGS.find(l=>l[0]===S.lang);
+  if(S.lang==='zh') return `<div class="f${opt.wide?' w':''}"><label>${label}</label><div class="fv">${opt.area?`<textarea class="inp" style="min-height:${opt.h||120}px">${esc(zhVal)}</textarea>`:`<input class="inp" value="${esc(zhVal)}">`}${opt.hint?`<div class="hint">${opt.hint}</div>`:''}</div></div>`;
+  const badge=state===2?'<span class="tag ai">AI 翻譯</span><button class="b s" onclick="toast(\'標為已人工審核後，前臺不再顯示「由 AI 翻譯」\')">標為已審核</button>'
+    :state===3?'<span class="tag wait">原文已改・待更新</span><button class="b s" onclick="toast(\'重新用 AI 翻譯一次，仍需人工審核\')">重新翻譯</button>'
+    :state===1?'<span class="tag on">已人工審核</span>':'<span class="tag off">未建立</span><button class="b s" onclick="toast(\'用 AI 從繁中翻一份草稿\')">AI 翻譯一份</button>';
+  return `<div class="f${opt.wide?' w':''}"><label>${label}</label><div class="fv">
+    <div class="grid2" style="gap:12px">
+      <div><div class="sm muted mb8">繁體中文（對照，不可編輯）</div>
+        <div class="inp" style="background:#FAFBFC;color:var(--muted);${opt.area?'min-height:'+(opt.h||120)+'px;white-space:pre-wrap':''}">${esc(zhVal)}</div></div>
+      <div><div class="row mb8" style="gap:6px"><span class="sm muted">${tgt[1]}</span>${badge}</div>
+        ${opt.area?`<textarea class="inp" style="min-height:${opt.h||120}px" lang="${tgt[2]}">${esc(tgtVal)}</textarea>`:`<input class="inp" value="${esc(tgtVal)}" lang="${tgt[2]}">`}</div>
+    </div>${opt.hint?`<div class="hint">${opt.hint}</div>`:''}</div></div>`;
+}
+/* 上架狀態＋版本紀錄（跨頁功能） */
+function pubBar(on,who){
+  return `<div class="card"><div class="bd row" style="gap:16px">
+    <label class="sw ${on?'on':''}" onclick="this.classList.toggle('on');toast(this.classList.contains('on')?'已上架（前臺看得到）':'已下架（前臺看不到，資料保留）')"><i></i>${on?'已上架':'已下架'}</label>
+    <span class="muted sm">｜</span>
+    <span class="ver">版本　<b>v12</b>　${who||'陳小姐'} 於 2026-12-02 16:41 修改
+      <button class="b q s" onclick="toast('版本紀錄：列出每一版的修改者、時間與差異，可還原')">看版本紀錄</button>
+      <button class="b q s" onclick="toast('和上一版比對差異')">比對差異</button></span>
+    <span class="sp" style="flex:1"></span>
+    <button class="b" onclick="toast('存成草稿：前臺不會變動')">存草稿</button>
+    <button class="b p" onclick="toast('送出並上架：會先跑無障礙與多語檢核')">儲存並上架</button>
+  </div></div>`;
+}
+/* 上架檢核面板：常駐顯示「還差什麼」，不要等按下上架才打槍 */
+function a11yPanel(items){
+  const ok=items.filter(i=>i[0]===1).length,all=items.filter(i=>i[0]!==2).length;
+  return `<div class="a11y"><div class="hd">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
+    上架條件　${ok}/${all}<span style="flex:1"></span><span class="sm muted" style="font-weight:400">未完成不能上架，可以先存草稿</span></div>
+    <ul>${items.map(([s,t,why])=>`<li class="${s===1?'ok':s===0?'no':'na'}"><span class="s">${s===1?'✓':s===0?'!':'–'}</span><span class="sp">${t}</span><span class="sm ${s===0?'':'muted'}">${why||''}</span></li>`).join('')}</ul></div>`;
+}
+/* 前臺預覽：直接開 B 版原型的對應畫面 */
+function preview(go,caption){
+  /* 預覽跟著目前編輯的語言走，不吃前臺自己記住的語系 */
+  const url=FE+'index.html?lang='+S.lang+(go?'&go='+go:'');
+  return `<div class="pv"><div class="pvhd"><b style="color:var(--text)">前臺預覽</b><span class="sp"></span>
+    <a href="${url}" target="_blank">另開視窗 ↗</a></div>
+    <div class="pvbox"><iframe src="${url}" title="前臺預覽"></iframe></div>
+    <div class="pvfoot">${caption||''}<br>畫面直接取用前臺原型 B 版，不是另外畫的示意圖。</div></div>`;
+}
+function howto(t){return `<button class="howto" onclick="toast('播放後臺教學短影片：${t}（審查意見 #5）')">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>這頁怎麼用・${t}</button>`;}
+function tools(opts){
+  return `<div class="tools">
+   ${opts.search!==false?`<div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input class="inp" placeholder="${opts.ph||'搜尋'}"></div>`:''}
+   ${(opts.filters||[]).map(f=>`<select class="inp m">${f.map(o=>`<option>${o}</option>`).join('')}</select>`).join('')}
+   <span class="sp"></span>
+   ${(opts.right||[]).join('')}
+  </div>`;
+}
+function langCols(o){return LANGS.map(([k])=>{const v=o.lang[k];return `<span class="tag ${v===1?'on':v===2?'ai':v===3?'wait':'off'}" title="${LN[k]}">${LN[k]}</span>`;}).join(' ');}
+
+/* =====================================================================
+   3. 側欄與路由
+   ===================================================================== */
+const NAV=[
+ ['一、首頁與進站',[['home','首頁管理'],['hours','開放時間與休館日'],['pre','參觀前先聽'],['events','今日活動'],['faq','常見問題'],['qr','QR Code 與連結']]],
+ ['二、展覽與導覽內容',[['exlist','展覽列表'],['exedit','展覽編輯',1],['guide','導覽內容編輯',1],['sign','手語影片'],['rtlist','主題路線列表'],['rtedit','主題路線編輯',1]]],
+ ['三、地圖與點位',[['maps','樓層底圖與展室'],['pins','導覽點位'],['facs','設施點位'],['paths','路徑'],['site','園區與離館交通']]],
+ ['四、會員與回饋',[['members','會員'],['reviews','展覽評論審核'],['feedback','意見回饋']]],
+ ['五、全站設定',[['i18n','介面語言與翻譯'],['offline','離線預載'],['privacy','隱私權政策與個資聲明'],['api','外部介接與 API 金鑰']]],
+ ['六、AI 知識庫',[['ai','AI 知識庫設定','','前臺未實作'],['usage','AI 與翻譯使用量']]],
+ ['七、系統管理',[['accounts','帳號與權限'],['audit','異動紀錄'],['stats','統計'],['login','後臺登入']]],
+];
+function drawNav(){
+  document.getElementById('side').innerHTML=NAV.map(([g,items])=>
+   `<div class="navgrp">${g}</div>`+items.map(([k,n,sub,tag])=>
+     `<a class="nv${sub?' sub':''}${P===k?' on':''}" href="#${k}"><i class="d"></i>${n}${tag?`<span class="nvtag">${tag}</span>`:''}</a>`).join('')
+  ).join('');
+}
+let P='home';
+function go(k){location.hash=k;}
+function crumb(parts){return `<div class="crumb">${parts.map((p,i)=>i<parts.length-1?`<a href="#${p[1]}">${p[0]}</a><span>›</span>`:`<span>${p[0]}</span>`).join('')}</div>`;}
+function head(title,lede,extra){
+  return `<div class="h1row"><h1>${title}</h1><div class="sp"></div>${extra||''}${howto(TUT[P]||'2 分 10 秒')}</div>${lede?`<p class="lede">${lede}</p>`:''}`;
+}
+const TUT={home:'1 分 48 秒',guide:'3 分 05 秒',pins:'2 分 32 秒',sign:'2 分 12 秒',i18n:'2 分 40 秒'};
+
+function render(){
+  const k=(location.hash||'#home').slice(1);
+  P=PAGES[k]?k:'home';
+  document.getElementById('login').style.display=P==='login'?'grid':'none';
+  drawNav();
+  document.getElementById('view').innerHTML=PAGES[P]();
+  if(P!=='login') window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',render);
+
+/* =====================================================================
+   4. 一、首頁與進站
+   ===================================================================== */
+const PAGES={};
+
+PAGES.home=()=>`
+${crumb([['一、首頁與進站'],['首頁管理']])}
+${head('首頁管理','觀眾打開系統看到的落地頁與首頁。區塊可以改標題、關掉、調順序；「本日開館時間」「本日活動」的內容由官網擷取，這裡只能決定要不要顯示。')}
+<div class="split"><div>
+${pubBar(1)}
+<div class="card"><div class="hd"><b>主視覺</b></div><div class="bd">
+ <div class="f">
+  <label>落地頁主視覺圖<small>掃 QR Code 進站第一眼</small></label>
+  <div class="fv"><div class="row"><img class="thumb" style="width:120px;height:72px" src="${A('landing-b.jpg')}" alt=""><button class="b">更換圖片</button><button class="b">裁切</button></div>
+   <div class="hint">建議 1080×1920（直式），4 MB 以內</div></div>
+  <label>首頁主視覺圖</label>
+  <div class="fv"><div class="row"><img class="thumb" style="width:120px;height:72px" src="${A('home-hero.jpg')}" alt=""><button class="b">更換圖片</button></div></div>
+ </div>
+ ${bilingual('主視覺標題','斯土斯民：臺灣的故事','Our Land, Our People: The Story of Taiwan',1)}
+ ${bilingual('主視覺說明','走進常設展，從史前走到當代','From prehistory to the present',2)}
+</div></div>
+
+<div class="card"><div class="hd"><b>首頁區塊</b><span class="sp"></span>
+ <span class="sm muted">拖曳可調順序</span><button class="b s">新增區塊</button></div>
+<div class="tw"><table class="t">
+<thead><tr><th style="width:28px"></th><th>區塊</th><th>標題（繁中）</th><th>內容來源</th><th>外文版</th><th style="width:92px">顯示</th><th style="width:90px"></th></tr></thead><tbody>
+${[
+ ['本日開館時間','由「開放時間與休館日」帶入','官網擷取',1,{zh:1,en:1,ja:1,ko:1}],
+ ['繼續上次的導覽','系統自動（觀眾的續聽紀錄）','不需維護',1,{zh:1,en:1,ja:1,ko:1}],
+ ['本日活動','由「今日活動」帶入','官網擷取',1,{zh:1,en:1,ja:2,ko:2}],
+ ['現正展出','由「展覽列表」帶入','展覽列表',1,{zh:1,en:1,ja:2,ko:2}],
+ ['參觀前先聽','由「參觀前先聽」帶入','參觀前先聽',1,{zh:1,en:1,ja:1,ko:1}],
+ ['展區地圖','由「樓層底圖與展室」帶入','地圖',1,{zh:1,en:1,ja:1,ko:1}],
+ ['主題路線','由「主題路線列表」帶入','主題路線',1,{zh:1,en:2,ja:0,ko:0}],
+ ['無障礙專區','手語影片與觸摸路線（僅中文介面顯示）','手語影片',1,{zh:1,en:0,ja:0,ko:0}],
+ ['常見問題','由「常見問題」帶入','常見問題',1,{zh:1,en:1,ja:2,ko:2}],
+ ['新增資訊區塊','自訂圖文與連結','自訂',0,{zh:0,en:0,ja:0,ko:0}],
+ ['延伸資訊區塊','圖示與連結清單（官網、典藏、線上展）','自訂',0,{zh:0,en:0,ja:0,ko:0}],
+].map(([n,src,from,on,lang])=>`<tr>
+ <td class="drag">⠿</td><td class="n">${n}</td><td class="muted">${n}</td>
+ <td><span class="tag ${from==='官網擷取'?'feed':'off'}">${from}</span> <span class="sm muted">${src}</span></td>
+ <td>${langCols({lang})}</td>
+ <td><label class="sw ${on?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td>
+ <td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>
+
+<div class="card"><div class="hd"><b>新增資訊區塊（自訂）</b><span class="sp"></span><span class="tag off">前臺尚未顯示</span></div><div class="bd">
+ <div class="note i mb8">徵求文件二（二）1、3 要求首頁可自訂新增區塊與延伸資訊。前臺原型還沒做這兩塊，欄位先在這裡定義。</div>
+ <div class="f"><label>區塊型式</label><div class="fv"><select class="inp m"><option>圖文卡片</option><option>展覽輪播</option><option>影音</option><option>純連結</option><option>公告</option></select></div>
+ <label>標題</label><div class="fv"><input class="inp" placeholder="例：線上展覽"></div>
+ <label>連結</label><div class="fv"><input class="inp" placeholder="https://"></div>
+ <label>排程上下架</label><div class="fv"><div class="row"><input class="inp s" type="date"><span class="muted">→</span><input class="inp s" type="date"></div></div></div>
+</div></div>
+</div>
+${preview('home','首頁：區塊順序與顯示開關改完就是觀眾看到的樣子。')}
+</div>`;
+
+PAGES.hours=()=>`
+${crumb([['一、首頁與進站'],['開放時間與休館日']])}
+${head('開放時間與休館日','開館與休館由官網擷取，後臺不編輯；假日與寒暑假的日期、公告開關、離館指南出現的時間在這裡設定。')}
+<div class="split"><div>
+<div class="card"><div class="hd"><b>開放時間（官網擷取）</b></div><div class="bd">
+${feed('',`<dl>
+ <dt>開館時間</dt><dd>09:00</dd>
+ <dt>閉館時間</dt><dd>17:00（16:30 最後入場）</dd>
+ <dt>休館日</dt><dd>每週一；除夕、年初一</dd>
+ <dt>臨時休館</dt><dd>2027-01-15（館內設備維護）</dd>
+</dl>`,'')}
+<div class="note w mt12"><b>注意</b>　開館時間另外還寫在三個地方：常見問題第 1 題、參觀前先聽的文字稿、今天的建議順序。官網改了時間，這三處要一起改。<button class="b q s" onclick="toast('列出所有提到開館時間的內容，逐項檢查')">找出所有提到開館時間的內容</button></div>
+</div></div>
+
+<div class="card"><div class="hd"><b>後臺設定</b></div><div class="bd"><div class="f w">
+ <label>假日（含寒暑假）的日期<small>前臺用這個判斷活動場次與報名方式</small></label>
+ <div class="fv"><div class="row"><label class="chk"><input type="checkbox" checked>週六</label><label class="chk"><input type="checkbox" checked>週日</label><label class="chk"><input type="checkbox" checked>國定假日</label></div>
+  <div class="row mt8"><span class="sm muted">寒暑假：</span><input class="inp s" type="date" value="2027-07-01"><span class="muted">→</span><input class="inp s" type="date" value="2027-08-31"><button class="b s">再加一段</button></div></div>
+ <label>公告<small>與今日活動共用同一個開關</small></label>
+ <div class="fv"><label class="sw on" onclick="this.classList.toggle('on')"><i></i>在首頁顯示公告列</label>
+  <input class="inp mt8" value="1/15（五）因設備維護休館一日，造成不便敬請見諒。">
+  <div class="hint">依據：報告書「今日活動與開放時間共用公告開關」</div></div>
+ <label>離館指南出現時間</label>
+ <div class="fv"><div class="row">閉館前 <input class="inp xs" value="30"> 分鐘開始，在首頁提示觀眾離館與交通</div></div>
+ <label>資料來源</label><div class="fv"><div class="row"><span class="tag feed">本館官網</span><span class="sm muted">每日 06:00 自動擷取，失敗會寄信通知系統管理員</span></div></div>
+</div></div></div>
+${pubBar(1)}
+</div>
+${preview('home','首頁最上方的「本日開館時間」與公告列。')}
+</div>`;
+
+PAGES.pre=()=>`
+${crumb([['一、首頁與進站'],['參觀前先聽']])}
+${head('參觀前先聽','進館前的 3 分鐘場館概覽。四種語言各一個音檔，手語版直接選用「手語影片」頁的第 1 支，不另外上傳。')}
+<div class="split"><div>
+${langTabs({zh:1,en:1,ja:1,ko:2})}
+${pubBar(1)}
+<div class="card"><div class="hd"><b>內容</b></div><div class="bd">
+${bilingual('標題','場館概覽：臺史博怎麼逛','About the Museum: How to Explore',1,{wide:1})}
+<div class="f w"><label>主圖<span class="req">＊</span><small>必填：前臺的卡片與播放器都用這張</small></label>
+ <div class="fv"><div class="row"><img class="thumb" style="width:120px;height:72px" src="${A('landing-b.jpg')}" alt=""><button class="b">更換</button></div></div>
+ <label>圖片替代文字<span class="req">＊</span><small>補上替代文字，使用報讀軟體的觀眾才知道這張圖是什麼</small></label>
+ <div class="fv"><input class="inp" value="臺史博展示教育大樓外觀與前方廣場"></div>
+</div>
+${bilingual('文字稿','歡迎來到國立臺灣歷史博物館。先花三分鐘，認識一下這裡怎麼逛。你會從 8 號門進入展示教育大樓的 1F 大廳⋯⋯','Welcome to the National Museum of Taiwan History. Take three minutes to get to know how to explore⋯',1,{area:1,h:150,wide:1,hint:'逐字稿同時是音檔的字幕來源，也是 AI 知識庫的來源之一。'})}
+</div></div>
+
+<div class="card"><div class="hd"><b>音檔</b><span class="sp"></span><span class="sm muted">各語言各自一軌，時長跟著音檔走</span></div>
+<div class="tw"><table class="t"><thead><tr><th>語言</th><th>檔案</th><th>時長</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${[['中文','pre-zh-1.mp3','1:45',1],['英文','pre-en-1.mp3','1:52',1],['日文','pre-ja-1.mp3','2:03',1],['韓文','—','—',0]].map(([l,f,d,ok])=>`<tr>
+ <td class="n">${l}</td><td class="muted">${f}</td><td class="num">${d}</td>
+ <td>${ok?'<span class="tag on">已上傳</span>':'<span class="tag off">未上傳</span>'}</td>
+ <td class="act">${ok?'<button class="b q s">試聽</button><button class="b q s">更換</button>':'<button class="b s">上傳音檔</button>'}</td></tr>`).join('')}
+</tbody></table></div></div>
+
+<div class="card"><div class="hd"><b>手語影片</b></div><div class="bd">
+ <div class="f w"><label>選用哪一支</label><div class="fv">
+  <select class="inp" style="max-width:420px"><option>01　歡迎來到國立臺灣歷史博物館（2:53）</option><option>（不提供手語版）</option></select>
+  <div class="hint">影片本身在「<a href="#sign">手語影片</a>」頁維護，這裡只是選用。字幕內嵌在影片裡，不另外上傳字幕檔。</div></div></div>
+</div></div>
+
+<div class="card"><div class="hd"><b>上架檢核</b></div><div class="bd">
+${a11yPanel([[1,'主圖的替代文字','已填'],[1,'文字稿（繁中）','已填'],[1,'手語影片','已選用 01'],[0,'韓文音檔','尚未上傳，韓文版先不要上架'],[1,'音檔對應的字幕來源','用逐字稿']])}
+</div></div>
+</div>
+${preview('pre','參觀前先聽的播放畫面。')}
+</div>`;
+
+PAGES.events=()=>`
+${crumb([['一、首頁與進站'],['今日活動']])}
+${head('今日活動','活動與場次都由官網擷取，後臺不編輯。這裡要做的是：把每個活動對應到地圖上的點位，讓觀眾可以「帶我去」。')}
+<div class="split"><div>
+${feed('今日活動與場次',`<p class="sm">以下五筆是 2026-12-03（四・平日）從官網擷取的結果。平日、假日、寒暑假的場次規則，以及 VR 依星期輪播的片名，都在官網那邊維護。</p>`,'')}
+<div class="card mt12"><div class="hd"><b>活動與場次</b><span class="sp"></span><span class="tag feed">官網擷取</span></div>
+<div class="tw"><table class="t"><thead><tr><th>活動</th><th>地點（官網）</th><th>時長與名額</th><th>參加方式</th><th>今日場次</th><th>地圖點位<span class="sm" style="font-weight:400">（後臺對應）</span></th></tr></thead><tbody>
+${EVENTS.map(e=>`<tr><td class="n">${e.n}</td><td class="muted">${e.where}</td><td class="muted sm">${e.info}</td><td class="muted sm">${e.how}</td>
+ <td class="num">${e.s}</td>
+ <td>${e.pin.includes('待確認')?`<span class="tag wait">待對應</span> <button class="b q s" onclick="go('pins')">去指定</button>`:`<span class="sm">${e.pin}</span> <button class="b q s" onclick="go('pins')">改</button>`}</td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">只有最後一欄是後臺資料。活動名稱、場次改了要到官網改。</span></div></div>
+
+<div class="card"><div class="hd"><b>備註與公告</b></div><div class="bd"><div class="f w">
+ <label>活動備註<small>官網擷取</small></label><div class="fv">${feed('',`<p class="sm">語音導覽器每臺 30 元，須憑有效身分證件租借</p><p class="sm">以華語導覽為主（每月 16 日 10:30 場為臺灣台語）</p>`)}</div>
+ <label>公告開關</label><div class="fv"><label class="sw on" onclick="this.classList.toggle('on')"><i></i>在首頁活動區顯示公告</label>
+   <div class="hint">與「開放時間與休館日」共用同一個決議（報告書）。</div></div>
+</div></div></div>
+</div>
+${preview('home','首頁「本日活動」與點開後的場次面板。')}
+</div>`;
+
+PAGES.faq=()=>`
+${crumb([['一、首頁與進站'],['常見問題']])}
+${head('常見問題','首頁與常見問題頁共用同一份。這些問答同時是 AI 知識庫的來源，改了答案 AI 的回答也會跟著改。')}
+${tools({ph:'搜尋問題或答案',filters:[['全部分類','參觀資訊','餐飲與設施','無障礙','交通','導覽系統']],right:['<button class="b s">批次匯出</button>','<button class="b p s">新增問題</button>']})}
+<div class="note i mb8">這份問答會同步給 AI 導覽助理當知識來源（PM 差異 4）。答案寫得越具體，AI 回答得越準。</div>
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th style="width:28px"></th><th style="width:30%">問題</th><th>答案（繁中）</th><th>分類</th><th>外文版</th><th style="width:70px">顯示</th><th class="act"></th></tr></thead><tbody>
+${FAQ.map((f,i)=>`<tr><td class="drag">⠿</td><td class="n">${f[0]}</td>
+ <td class="muted sm">${f[1]}</td><td><span class="tag off">${f[2]}</span></td>
+ <td>${langCols({lang:i<4?{zh:1,en:1,ja:2,ko:2}:{zh:1,en:1,ja:0,ko:0}})}</td>
+ <td><label class="sw on" onclick="this.classList.toggle('on')"><i></i></label></td>
+ <td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="card"><div class="hd"><b>編輯：有 Wi-Fi 嗎？</b></div><div class="bd">
+${langTabs({zh:1,en:1,ja:2,ko:2})}
+${bilingual('問題','有 Wi-Fi 嗎？','Is there Wi-Fi?',1,{wide:1})}
+${bilingual('答案','有，使用 iTaiwan。連線約 30 分鐘會自動登出，建議出發前先把導覽內容離線預載，館內不用網路也能聽。','Yes — iTaiwan. The session times out after about 30 minutes, so we suggest downloading the guide content before you arrive.',1,{area:1,h:100,wide:1})}
+<div class="f w"><label>答案裡的連結</label><div class="fv"><div class="row"><select class="inp m"><option>去離線預載</option><option>打開地圖</option><option>看離館與交通</option><option>（不放連結）</option></select><span class="sm muted">前臺會在答案下方長出一個按鈕</span></div></div>
+ <label>分類</label><div class="fv"><select class="inp m"><option>導覽系統</option></select></div>
+ <label>排序</label><div class="fv"><input class="inp xs" value="4"></div></div>
+</div><div class="ft"><button class="b">取消</button><button class="b p">儲存</button><span class="sp" style="flex:1"></span><span class="sm muted">儲存後 AI 知識庫會在 10 分鐘內重新索引</span></div></div>`;
+
+PAGES.qr=()=>`
+${crumb([['一、首頁與進站'],['QR Code 與連結']])}
+${head('QR Code 與連結','展場要貼的 QR Code 都在這裡產生與下載。編號的主檔在導覽內容編輯頁，這一頁只是照編號產圖（審查意見 #7）。')}
+<div class="note i mb8">只有<b>帶編號的語音導覽</b>才有展籤 QR Code。文字導覽與手語內容掃展覽或單元的 QR Code 就好。常設展沒有語音導覽，所以 41 則都不會出現在展籤那一欄。</div>
+<div class="card"><div class="hd"><b>系統與展場入口</b><span class="sp"></span><button class="b s">一鍵下載全部（ZIP）</button></div>
+<div class="tw"><table class="t"><thead><tr><th>種類</th><th>對象</th><th>連結</th><th>用途</th><th class="act"></th></tr></thead><tbody>
+${[['系統入口','整個導覽系統','/?go=home','官網、文宣、海報'],
+   ['展場入口','斯土斯民：臺灣的故事','/?go=ex:perm','2F 展廳入口立牌'],
+   ['展場入口','萬相天后','/?go=ex:zj','4F 第一特展室入口'],
+   ['展場入口','邊界之外‧島嶼之中','/?go=ex:asia','4F 第三特展室入口'],
+   ['參觀前先聽','場館概覽','/?go=pre','1F 大廳、官網連結'],
+   ['手語專用','無障礙專區（手語）','/?go=sign','手語服務告示牌（徵求文件三（一）；前臺待補）']
+ ].map(([t,o,u,w])=>`<tr><td class="n">${t}</td><td>${o}</td><td class="num">${u}</td><td class="muted sm">${w}</td>
+   <td class="act"><button class="b q s">預覽</button><button class="b q s">下載 PNG</button><button class="b q s">下載 SVG</button></td></tr>`).join('')}
+</tbody></table></div></div>
+
+<div class="card"><div class="hd"><b>展籤 QR Code（帶編號的語音導覽）</b><span class="sp"></span>
+ <select class="inp m"><option>萬相天后（6 則）</option><option>邊界之外（6 則）</option></select>
+ <button class="b s">批次下載</button></div>
+<div class="tw"><table class="t"><thead><tr><th style="width:60px"></th><th>編號</th><th>導覽內容</th><th>連結</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${GUIDE.filter(g=>g.no).slice(0,8).map(g=>`<tr>
+ <td><div style="width:40px;height:40px;border:1px solid var(--line);border-radius:5px;background:repeating-conic-gradient(#16191C 0 25%,#fff 0 50%) 0 0/8px 8px"></div></td>
+ <td class="num ink" style="font-weight:700">${g.no}</td><td class="n">${g.n}</td>
+ <td class="num">/?go=pt:${g.no}</td><td>${g.on?'<span class="tag on">已上架</span>':'<span class="tag off">未上架</span>'}</td>
+ <td class="act"><button class="b q s">下載</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">編號要改請到<a href="#guide">導覽內容編輯</a>。這裡改了只會換圖，編號本身不會變。</span></div></div>
+
+<div class="card"><div class="hd"><b>產出設定</b></div><div class="bd"><div class="f w">
+<label>尺寸</label><div class="fv"><div class="row"><input class="inp xs" value="40"> mm　<select class="inp s"><option>PNG 600dpi</option><option>SVG</option><option>PDF</option></select></div></div>
+<label>容錯率</label><div class="fv"><select class="inp s"><option>M（15%）</option><option>Q（25%）</option><option>H（30%）</option></select><div class="hint">展場容易刮傷，建議 Q 以上</div></div>
+<label>圖下方文字</label><div class="fv"><label class="chk"><input type="checkbox" checked>印上導覽編號</label></div>
+</div></div></div>`;
+
+/* =====================================================================
+   5. 二、展覽與導覽內容
+   ===================================================================== */
+PAGES.exlist=()=>`
+${crumb([['二、展覽與導覽內容'],['展覽列表']])}
+${head('展覽列表','展覽的基本資料與介紹由官網擷取；這裡管的是排序、上下架、主圖卡片圖，以及底下的導覽結構。')}
+${tools({ph:'搜尋展覽名稱',filters:[['全部類型','常設展','特展'],['全部狀態','已上架','未上架','展期已過']],right:['<button class="b s">批次匯入</button>','<button class="b s">批次匯出</button>','<button class="b p s">新增展覽</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th style="width:28px"></th><th>展覽</th><th>類型</th><th>展期</th><th>位置</th><th>導覽則數</th><th>外文版</th><th style="width:70px">上架</th><th class="act"></th></tr></thead><tbody>
+${EX.map(e=>`<tr>
+ <td class="drag">⠿</td>
+ <td><div class="cellimg"><img class="thumb" src="${A(e.card)}" alt=""><div><div class="n">${e.n}</div>
+   <div class="sm muted">${e.sign?e.sign+' 支手語影片・':''}${e.go?'':'尚未建立導覽內容'}</div></div></div></td>
+ <td><span class="tag ${e.type==='常設展'?'brand':'off'}">${e.type}</span></td>
+ <td class="muted sm">${e.date}<br><span class="tag feed" style="margin-top:3px">官網擷取</span></td>
+ <td class="muted sm">${e.fl}</td>
+ <td class="num">${e.guide?e.guide+' 則':'—'}</td>
+ <td>${langCols(e)}</td>
+ <td><label class="sw ${e.on?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td>
+ <td class="act"><button class="b q s" onclick="S.sel.ex='${e.k}';go('exedit')">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="note w mt12"><b>為什麼展覽名稱不能在這裡改</b>　展覽的名稱、類型、展期、樓層與介紹都從官網擷取（11/13 協調會決議）。要改請到官網，這裡會在隔天 06:00 同步。主圖與卡片圖是導覽系統自己的，要在展覽編輯頁換。</div>`;
+
+PAGES.exedit=()=>{const e=EX.find(x=>x.k===(S.sel.ex||'zj'))||EX[1];const t=S.tab.exedit||'struct';
+ const list=GUIDE.filter(g=>g.ex===e.k);
+ return `
+${crumb([['二、展覽與導覽內容'],['展覽列表','exlist'],[e.n]])}
+${head(e.n,'')}
+<div class="tabs">${[['basic','基本資料與圖片'],['struct','導覽結構'],['extra','展覽補充資料']].map(([k,n])=>`<button class="${t===k?'on':''}" onclick="S.tab.exedit='${k}';render()">${n}</button>`).join('')}</div>
+${t==='basic'?`
+<div class="split"><div>
+${pubBar(e.on)}
+<div class="card"><div class="hd"><b>基本資料</b><span class="sp"></span><span class="tag feed">官網擷取・不可編輯</span></div><div class="bd">
+${feed('',`<dl>
+ <dt>展覽名稱</dt><dd>${esc(e.n)}</dd>
+ <dt>英文名稱</dt><dd>Images of Mazu: Special Exhibition on Mazu Belief in Taiwan</dd>
+ <dt>類型</dt><dd>${e.type}</dd>
+ <dt>展期</dt><dd>${e.date}</dd>
+ <dt>樓層與展室</dt><dd>${e.fl}</dd>
+</dl>`)}
+<div class="mt12">${feed('展覽介紹',`<p>媽祖是臺灣最具代表性的民間信仰之一。本次展覽透過館藏、國內外機構典藏，以及臺灣各地媽祖廟所傳承的重要文物，探討媽祖神蹟如何被詮釋，並展現出媽祖的多元面貌。</p>`)}</div>
+</div></div>
+<div class="card"><div class="hd"><b>圖片</b><span class="sp"></span><span class="sm muted">導覽系統自己維護</span></div><div class="bd">
+<div class="f w">
+ <label>主圖<span class="req">＊</span><small>展覽頁最上方的大圖</small></label>
+ <div class="fv"><div class="row"><img class="thumb" style="width:150px;height:84px" src="${A(e.card)}" alt=""><button class="b">更換</button><button class="b">裁切</button></div></div>
+ <label>卡片圖<span class="req">＊</span><small>首頁「現正展出」與展覽列表的卡片</small></label>
+ <div class="fv"><div class="row"><img class="thumb" style="width:150px;height:84px" src="${A(e.card)}" alt=""><button class="b">更換</button></div></div>
+ <label>主圖替代文字<span class="req">＊</span></label>
+ <div class="fv"><input class="inp" value="展場入口的媽祖神像與燈籠"></div>
+ <label>展覽頁主按鈕的主題色<small>報告書有列；是否做成欄位待設計負責人定</small></label>
+ <div class="fv"><div class="row"><input type="color" value="#AB883A" style="width:44px;height:32px;border:1px solid var(--line);border-radius:6px"><span class="sm muted">目前用金褐色</span><span class="tag off">待確認</span></div></div>
+ <label>媒體授權資訊<small>報告書有列；是否做成欄位待設計負責人定</small></label>
+ <div class="fv"><input class="inp" placeholder="例：圖片由○○提供，僅供本系統使用"><span class="tag off mt8">待確認</span></div>
+</div></div></div>
+</div>${preview('ex:'+e.k,'展覽頁：主圖、介紹、導覽清單。')}</div>
+`:t==='struct'?`
+<div class="mapedit" style="grid-template-columns:300px minmax(0,1fr)">
+ <div class="card"><div class="hd"><b>導覽結構</b><span class="sp"></span><button class="b s">新增</button></div>
+  <div class="pinlist" style="border:0;max-height:560px">
+  ${e.k==='perm'?UNITS.map((u,i)=>`<button class="${i===0?'on':''}"><span class="no">U${i+1}</span><span class="sp">${u}</span><span class="sm muted">${[5,4,6,5,8,4,3][i]}</span></button>`).join(''):
+    list.map((g,i)=>`<button class="${i===0?'on':''}" onclick="S.sel.g='${g.id}';go('guide')"><span class="no">${g.no||'—'}</span><span class="sp">${g.n}</span>${g.sv?'<span class="tag brand">手</span>':''}</button>`).join('')}
+  </div>
+  <div class="ft"><span class="sm muted">拖曳可調順序與層級</span></div></div>
+ <div>
+ <div class="card"><div class="hd"><b>單元與子單元</b><span class="sp"></span><span class="sm muted">共 ${list.length} 則導覽內容</span></div>
+ <div class="tw"><table class="t"><thead><tr><th style="width:28px"></th><th>層級</th><th>名稱</th><th>編號</th><th>類型</th><th>手語</th><th>外文版</th><th style="width:64px">上架</th><th class="act"></th></tr></thead><tbody>
+ ${list.map(g=>`<tr><td class="drag">⠿</td>
+  <td class="muted sm">${g.u<0?'展覽總說':g.id.startsWith('gu')?'單元':'子單元'}</td>
+  <td class="n">${g.n}${g.maint?' <span class="tag wait">維護中</span>':''}</td>
+  <td class="num">${g.no||'<span class="muted">無語音，不配編號</span>'}</td>
+  <td><span class="tag ${g.kind==='語音'?'brand':'off'}">${g.kind}</span></td>
+  <td>${g.sv?`<span class="tag on">${g.sv}</span>`:'<span class="muted">—</span>'}</td>
+  <td>${langCols(g)}</td>
+  <td><label class="sw ${g.on?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td>
+  <td class="act"><button class="b q s" onclick="S.sel.g='${g.id}';go('guide')">編輯</button></td></tr>`).join('')}
+ </tbody></table></div></div>
+ <div class="card"><div class="hd"><b>展品層</b><span class="sp"></span><span class="tag off">前臺目前不顯示</span></div><div class="bd">
+  <div class="note i">資料結構保留第四層（單件展品），前臺原型沒有顯示。要開啟請找工程改設定。</div></div></div>
+ </div></div>
+`:`
+<div class="card"><div class="hd"><b>展覽補充資料</b><span class="sp"></span><span class="tag off">前臺尚未顯示</span></div><div class="bd">
+<div class="note i mb8">PM 已決定要有（差異 14），前臺原型還沒做。觀眾在展覽頁可以下載或觀看的附加資料。</div>
+<div class="tw"><table class="t"><thead><tr><th>檔名</th><th>型式</th><th>大小</th><th>說明</th><th class="act"></th></tr></thead><tbody>
+<tr><td class="n">媽祖特展展覽手冊.pdf</td><td><span class="tag off">PDF</span></td><td class="num">4.2 MB</td><td class="muted sm">全展覽圖文，可離線下載</td><td class="act"><button class="b q s">更換</button><button class="b q s">刪除</button></td></tr>
+<tr><td class="n">策展人導讀（12 分）</td><td><span class="tag off">影片</span></td><td class="num">YouTube</td><td class="muted sm">嵌入連結</td><td class="act"><button class="b q s">更換</button></td></tr>
+</tbody></table></div><div class="mt12"><button class="b">上傳 PDF</button> <button class="b">加入影片連結</button></div>
+</div></div>`}`;};
+
+PAGES.guide=()=>{const g=GUIDE.find(x=>x.id===(S.sel.g||'mz1'))||GUIDE[6];const ex=EX.find(x=>x.k===g.ex);
+ return `
+${crumb([['二、展覽與導覽內容'],['展覽列表','exlist'],[ex.n,'exedit'],['導覽內容']])}
+${head(g.n,'一則導覽就是資料庫裡的一筆：文字、各語言音軌、圖片、點位、狀態都掛在這裡。手語影片是另一條線，在「手語影片」頁維護。')}
+<div class="split"><div>
+${langTabs(g.lang)}
+${pubBar(g.on)}
+<div class="card"><div class="hd"><b>基本</b></div><div class="bd">
+${bilingual('名稱','海濱神姑：海口女巫的天后之路','Goddess of the Shore: From Sea Witch to Heavenly Queen',g.lang[S.lang]||0,{wide:1})}
+<div class="f w">
+ <label>所屬單元</label><div class="fv"><select class="inp" style="max-width:420px"><option>一、海濱神姑</option><option>二、海上福星</option><option>（直接掛在展覽底下）</option></select></div>
+ <label>導覽類型</label><div class="fv"><div class="row">
+   <label class="chk"><input type="radio" name="kd" ${g.kind==='語音'?'checked':''}>語音導覽</label>
+   <label class="chk"><input type="radio" name="kd" ${g.kind==='文字'?'checked':''}>文字導覽</label></div>
+   <div class="hint">沒有手語這一項：手語影片有自己的清單與順序，在<a href="#sign">手語影片</a>頁維護。</div></div>
+ <label>三位數編號<small>只有語音導覽才配編號</small></label>
+ <div class="fv"><div class="row"><input class="inp xs" value="${g.no}"><span class="sm muted">觀眾在展籤上看到的號碼，也是「輸入編號」要打的數字</span></div>
+  <div class="hint">改了編號，<a href="#qr">QR Code 與連結</a>的圖要重新下載重貼。</div></div>
+ <label>所在樓層與展區</label><div class="fv"><div class="row"><select class="inp s"><option>${g.fl}</option></select><select class="inp m"><option>${g.zone}</option></select></div></div>
+</div></div></div>
+
+<div class="card"><div class="hd"><b>圖片</b></div><div class="bd"><div class="f w">
+ <label>代表圖<span class="req">＊</span></label>
+ <div class="fv"><div class="row"><img class="thumb" style="width:120px;height:72px" src="${A('mazu.jpg')}" alt=""><button class="b">更換</button></div></div>
+ <label>替代文字<span class="req">＊</span><small>補上替代文字，使用報讀軟體的觀眾才知道這張圖是什麼</small></label>
+ <div class="fv"><input class="inp" value="${g.alt?'媽祖神像正面特寫，頭戴冕旒、身著繡袍':''}" placeholder="描述這張圖裡有什麼">${g.alt?'':'<div class="hint" style="color:var(--bad)">還沒填，填了才能上架</div>'}</div>
+</div></div></div>
+
+<div class="card"><div class="hd"><b>文字</b><span class="sp"></span><span class="sm muted">語音導覽填逐字稿，文字導覽填介紹文字</span></div><div class="bd">
+${bilingual('內容','媽祖信仰的起點，是一位住在海邊、懂得看天候的女子。她叫林默娘⋯⋯','The story of Mazu begins with a young woman who lived by the sea and could read the weather. Her name was Lin Moniang⋯',g.lang[S.lang]||0,{area:1,h:170,wide:1,hint:'這段文字同時是音檔的字幕來源，也是 AI 知識庫的來源。'})}
+</div></div>
+
+<div class="card"><div class="hd"><b>音軌</b><span class="sp"></span><span class="sm muted">每一軌各自的時長，不限語言別</span>
+ <button class="b s">上傳音檔</button></div>
+<div class="tw"><table class="t"><thead><tr><th>語言</th><th>檔案</th><th>時長</th><th>字幕</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${[['中文','mz1-zh.mp3','1:50','用逐字稿',1],['英文','mz1-en.mp3','2:05','用逐字稿',1],['日文','mz1-ja.mp3','2:12','用逐字稿',1],['韓文','—','—','—',0],['臺灣台語','—','—','—',0]]
+ .map(([l,f,d,s,ok])=>`<tr><td class="n">${l}</td><td class="muted">${f}</td><td class="num">${d}</td><td class="muted sm">${s}</td>
+ <td>${ok?'<span class="tag on">已上傳</span>':'<span class="tag off">未上傳</span>'}</td>
+ <td class="act">${ok?'<button class="b q s">試聽</button><button class="b q s">更換</button><button class="b q s">刪除</button>':'<button class="b s">上傳</button>'}</td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">少了某個語言的音軌，那個語言的介面就看不到這則的編號，手動輸入也找不到。</span></div></div>
+
+<div class="card"><div class="hd"><b>狀態與點位</b></div><div class="bd"><div class="f w">
+ <label>文物維護中</label><div class="fv"><label class="sw ${g.maint?'on':''}" onclick="this.classList.toggle('on')"><i></i>標示為維護中</label>
+  <input class="inp mt8" value="${g.maint?'此件文物進行例行保存維護，展期間暫不展出。':''}" placeholder="前臺會把這段話顯示在導覽內頁與地圖點位卡上"></div>
+ <label>地圖點位</label><div class="fv"><div class="row"><span class="tag brand">4F (1144,559)</span><button class="b s" onclick="go('pins')">到導覽點位頁調整</button></div>
+  <div class="hint">所有點位一律在<a href="#pins">導覽點位</a>頁設定，這裡只顯示目前的座標。</div></div>
+</div></div></div>
+
+<div class="card"><div class="hd"><b>上架檢核</b></div><div class="bd">
+${a11yPanel([
+ [1,'繁中內容','已填'],
+ [g.alt?1:0,'圖片替代文字',g.alt?'已填':'補上替代文字，視障觀眾才知道這張圖是什麼'],
+ [1,'語音的逐字稿','已填，會當字幕用'],
+ [0,'日文、韓文尚未人工確認','AI 翻譯過但沒人看過，先不要上架這兩種語言'],
+ [2,'手語影片','這則沒有對應的手語影片，不列入檢核']])}
+<div class="row mt12"><button class="b s">批次匯出這一檔展覽的所有導覽內容（CSV）</button><button class="b s">批次匯入</button></div>
+</div></div>
+</div>
+${preview(g.no?'play:'+g.no:'ex:'+g.ex,'前臺的導覽內頁／播放器。')}
+</div>`;};
+
+PAGES.sign=()=>`
+${crumb([['二、展覽與導覽內容'],['手語影片']])}
+${head('手語影片','館方提供的 30 支手語影片，有自己的清單與順序。字幕內嵌在影片裡，不另外上傳字幕檔；館方的手語資料只有影片，沒有逐字稿。')}
+<div class="note i mb8">一支影片可以對應<b>零到多則</b>導覽內容。對不到展區的，地圖上先標「位置待確認」，正式點位由館方指定。</div>
+${tools({ph:'搜尋影片標題',filters:[['全部單元','（不屬於單元）','一、臺灣，交會之島','二、最初的抵岸','三、倚海而生的島與人','四、山海之間的共存與競逐','五、新秩序下的苦悶與夢想','六、走向民主這條路','七、大家的博物館'],['全部狀態','已上架','未上架','位置待確認']],right:['<button class="b s">上傳影片</button>','<button class="b p s">新增</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th style="width:28px"></th><th style="width:52px">編號</th><th>標題</th><th>所屬單元</th><th>時長</th><th>對應導覽內容</th><th>地圖位置</th><th style="width:64px">上架</th><th class="act"></th></tr></thead><tbody>
+${SIGN.sort((a,b)=>b.tbd-a.tbd).map(v=>`<tr>
+ <td class="drag">⠿</td><td class="num ink" style="font-weight:700">${String(v.no).padStart(2,'0')}</td>
+ <td><div class="cellimg"><div class="thumb" style="display:grid;place-items:center;background:#E8EBEE;color:var(--faint)">▶</div><div class="n">${v.n}</div></div></td>
+ <td class="muted sm">${v.u<0?'（開場影片，不屬於單元）':UNITS[v.u]}</td>
+ <td class="num">${mmss(v.d)}</td>
+ <td class="muted sm">${v.src?v.src:'<span class="tag off">無對應</span>'}</td>
+ <td>${v.tbd?'<span class="tag wait">位置待確認</span>':`<span class="sm">${v.pin}</span>`}</td>
+ <td><label class="sw ${v.on?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td>
+ <td class="act"><button class="b q s" onclick="toast('開啟影片 '+${v.no}+' 的編輯')">編輯</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">目前 30 支中有 ${SIGN.filter(v=>v.tbd).length} 支位置待確認（示意）。待確認不擋上架，只是地圖上畫成虛線空心的標記。</span></div></div>
+
+<div class="split"><div>
+<div class="card"><div class="hd"><b>編輯：02　臺灣人群像</b></div><div class="bd"><div class="f w">
+ <label>標題<span class="req">＊</span></label><div class="fv"><input class="inp" value="臺灣人群像"></div>
+ <label>影片來源<span class="req">＊</span></label><div class="fv"><div class="row"><select class="inp s"><option>imedia</option><option>YouTube 嵌入</option></select><input class="inp" style="flex:1" value="https://imedia.nmth.gov.tw/sign/02"></div>
+  <div class="hint">字幕已內嵌在影片裡，不需要另外上傳字幕檔。</div></div>
+ <label>封面圖<span class="req">＊</span></label><div class="fv"><div class="row"><div class="thumb" style="width:120px;height:72px;display:grid;place-items:center;background:#E8EBEE;color:var(--faint)">▶</div><button class="b">更換</button></div></div>
+ <label>時長</label><div class="fv"><div class="row"><input class="inp xs" value="1:29"><span class="sm muted">上傳後自動讀取，可手動修正</span></div></div>
+ <label>所屬展覽與單元</label><div class="fv"><div class="row"><select class="inp m"><option>斯土斯民：臺灣的故事</option></select>
+   <select class="inp m"><option>一、臺灣，交會之島</option><option>（開場影片，不屬於單元）</option></select></div></div>
+ <label>對應的導覽內容<small>零到多則</small></label><div class="fv">
+   <div class="row"><span class="tag off">目前沒有對應</span><button class="b s">加入一則導覽內容</button></div>
+   <div class="hint">對應上了，前臺的那一則導覽會多一個「手語」入口。</div></div>
+ <label>地圖位置</label><div class="fv"><div class="row"><span class="tag wait">位置待確認</span><button class="b s" onclick="go('pins')">到導覽點位頁指定</button></div>
+   <div class="hint">對不到展區的影片維持待確認，正式點位等館方指定。</div></div>
+</div></div><div class="ft"><button class="b">取消</button><button class="b p">儲存</button></div></div>
+</div>
+${preview('sign','無障礙專區的手語影片清單與播放畫面。')}
+</div>`;
+
+PAGES.rtlist=()=>`
+${crumb([['二、展覽與導覽內容'],['主題路線列表']])}
+${head('主題路線列表','常設展的三條主題路線。路線本身與站點都是導覽系統自己的資料，不走官網擷取。')}
+${tools({ph:'搜尋路線',right:['<button class="b p s">新增路線</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th style="width:28px"></th><th>路線</th><th>站數</th><th>所在位置</th><th>說明</th><th>外文版</th><th style="width:70px">顯示</th><th class="act"></th></tr></thead><tbody>
+${ROUTES.map((r,i)=>`<tr><td class="drag">⠿</td>
+ <td><div class="cellimg"><img class="thumb" src="${A(r.card)}" alt=""><div class="n">${r.n}</div></div></td>
+ <td class="num">${r.st}</td><td class="muted sm">${r.fl}</td>
+ <td class="muted sm" style="max-width:280px">${r.desc}</td>
+ <td>${langCols({lang:i===0?{zh:1,en:1,ja:2,ko:0}:{zh:1,en:2,ja:0,ko:0}})}</td>
+ <td><label class="sw on" onclick="this.classList.toggle('on')"><i></i></label></td>
+ <td class="act"><button class="b q s" onclick="S.sel.rt='${r.k}';go('rtedit')">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>`;
+
+PAGES.rtedit=()=>{const r=ROUTES.find(x=>x.k===(S.sel.rt||'listen'))||ROUTES[1];return `
+${crumb([['二、展覽與導覽內容'],['主題路線列表','rtlist'],[r.n]])}
+${head(r.n,'路線的基本資料，以及底下的站點。同一站可以屬於多條路線，站點不一定要對應到導覽內容。')}
+<div class="split"><div>
+${langTabs({zh:1,en:2,ja:0,ko:0})}
+${pubBar(1)}
+<div class="card"><div class="hd"><b>路線</b></div><div class="bd">
+${bilingual('名稱',r.n,'Taiwan History by Ear',2,{wide:1})}
+${bilingual('說明（卡片上的一行）',r.desc,'Songs, chants and pop tunes that carry traces of their moment in history.',2,{area:1,h:80,wide:1})}
+${bilingual('介紹（路線頁）','聲音，演譯了誰的心情？傳遞著哪些故事？歷史上的歌謠、唸詞、流行歌，穿越數百年的聲音⋯⋯','Whose feelings do these sounds carry? Songs, chants and pop tunes across centuries⋯',0,{area:1,h:110,wide:1})}
+<div class="f w"><label>卡片圖<span class="req">＊</span></label>
+ <div class="fv"><div class="row"><img class="thumb" style="width:150px;height:84px" src="${A(r.card)}" alt=""><button class="b">更換</button></div></div>
+ <label>所在位置</label><div class="fv"><input class="inp m" value="${r.fl}"></div></div>
+</div></div>
+
+<div class="card"><div class="hd"><b>站點</b><span class="sp"></span><span class="sm muted">共 ${r.st} 站・拖曳可調站序</span><button class="b s">新增站點</button></div>
+<div class="tw"><table class="t"><thead><tr><th style="width:28px"></th><th style="width:44px">站序</th><th>站名</th><th>對應導覽內容</th><th>建議停留</th><th>地圖位置</th><th class="act"></th></tr></thead><tbody>
+${STOPS.map(s=>`<tr><td class="drag">⠿</td><td class="num ink">${s.i}</td>
+ <td><div class="cellimg"><img class="thumb" src="${A(s.img)}" alt=""><div class="n">${s.n}</div></div></td>
+ <td class="muted sm">${s.g.includes('未對應')?'<span class="tag off">未對應</span>':s.g}</td>
+ <td class="num">${s.st}</td>
+ <td class="sm">${s.pin} <button class="b q s" onclick="go('pins')">改</button></td>
+ <td class="act"><button class="b q s">編輯</button><button class="b q s">移出路線</button></td></tr>`).join('')}
+<tr><td colspan="7" class="muted sm" style="text-align:center;padding:14px">⋯ 其餘 6 站</td></tr>
+</tbody></table></div>
+<div class="ft"><span class="sm muted">「每站建議停留時間」是報告書新增的欄位。前臺目前是用內容長度加步行時間算出來的，兩者如何取捨待設計負責人定。</span></div></div>
+</div>
+${preview('home','主題路線卡片與路線頁。')}
+</div>`;};
+
+/* =====================================================================
+   6. 三、地圖與點位
+   ===================================================================== */
+const MAPSRC={'site':['map-site-v2.png',1191,1684,'全區'],'1F':['map-1f-v3.png',1536,1024,'1F 大廳'],'2F':['map-2f-v2.png',1536,1024,'2F 常設展廳'],'4F':['map-4f-v2.png',1536,1024,'4F 特展室']};
+function mapCanvas(fl,pins,rooms,extra){
+  const [src,w,h]=MAPSRC[fl];
+  return `<div class="mapcanvas" id="mc">
+   <img src="${A(src)}" alt="${fl} 樓層底圖">
+   ${(rooms||[]).map(r=>`<div class="room" style="left:${r[0]/w*100}%;top:${r[1]/h*100}%;width:${r[2]/w*100}%;height:${r[3]/h*100}%"><b>${r[4]}</b></div>`).join('')}
+   ${(pins||[]).map((p,i)=>`<div class="pin ${p[3]===1?'tbd':''}${p[3]===2?' fac':''}${S.sel.pin===i?' sel':''}" style="left:${p[1]/w*100}%;top:${p[2]/h*100}%"
+     title="${esc(p[0])}" onclick="S.sel.pin=${i};render()">${esc(p[0])}</div>`).join('')}
+   ${extra||''}</div>`;
+}
+function floorTabs(list){return `<div class="tabs">${list.map(f=>`<button class="${S.floor===f?'on':''}" onclick="S.floor='${f}';S.sel.pin=null;render()">${MAPSRC[f][3]}</button>`).join('')}</div>`;}
+
+PAGES.maps=()=>{const fl=['site','1F','2F','4F'].includes(S.floor)?S.floor:'2F';S.floor=fl;
+ const rooms=fl==='4F'?[[887,507,570,231,'第一特展室'],[80,307,203,190,'第三特展室']]:fl==='2F'?[[120,120,1300,820,'常設展廳']]:[];
+ return `
+${crumb([['三、地圖與點位'],['樓層底圖與展室']])}
+${head('樓層底圖與展室','每一層的底圖、名稱與比例尺，加上展室的範圍、展名標籤與入口位置。出電梯後的方向提示也在這裡寫。')}
+${floorTabs(['site','1F','2F','4F'])}
+<div class="mapedit">
+ <div>${mapCanvas(fl,[],rooms)}
+  <div class="row mt8"><button class="b s">更換底圖</button><button class="b s">畫一個展室範圍</button><button class="b s">設定入口位置</button><span class="sm muted">拖曳角點可調整範圍</span></div></div>
+ <div>
+ <div class="card"><div class="hd"><b>底圖</b></div><div class="bd"><div class="f" style="grid-template-columns:76px 1fr">
+  <label>圖檔</label><div class="fv"><div class="sm">${MAPSRC[fl][0]}</div><div class="hint">${MAPSRC[fl][1]}×${MAPSRC[fl][2]} px</div></div>
+  <label>樓層名稱</label><div class="fv"><input class="inp" value="${MAPSRC[fl][3]}"></div>
+  <label>比例尺</label><div class="fv"><div class="row"><input class="inp xs" value="12.5"><span class="sm muted">px ＝ 1 公尺</span></div>
+    <div class="hint">帶路時用這個換算步行距離與時間</div></div>
+ </div></div></div>
+ ${fl==='4F'||fl==='2F'?`<div class="card"><div class="hd"><b>展室</b><span class="sp"></span><button class="b s">新增</button></div>
+  <div class="pinlist" style="border:0">
+  ${(fl==='4F'?[['第一特展室','萬相天后','出電梯往右 → 第一特展室'],['第三特展室','邊界之外‧島嶼之中','出電梯往左 → 第三特展室（走廊另有延伸展區）']]:[['常設展廳','斯土斯民：臺灣的故事','出電梯直走 → 常設展廳入口']]).map((r,i)=>
+   `<button class="${i===0?'on':''}"><span class="sp"><b>${r[0]}</b><br><span class="sm muted">${r[1]}</span></span></button>`).join('')}
+  </div>
+  <div class="bd"><div class="f" style="grid-template-columns:96px 1fr">
+   <label>展名標籤</label><div class="fv"><input class="inp" value="${fl==='4F'?'萬相天后':'斯土斯民'}"><div class="hint">地圖上標在展室範圍裡的字</div></div>
+   <label>入口位置</label><div class="fv"><div class="row"><input class="inp xs" value="${fl==='4F'?1172:1190}"><input class="inp xs" value="${fl==='4F'?511:718}"><button class="b s">在圖上點選</button></div></div>
+   <label>出電梯提示</label><div class="fv"><input class="inp" value="${fl==='4F'?'出電梯往右 → 第一特展室':'出電梯直走 → 常設展廳入口'}"></div>
+  </div></div></div>`:''}
+ ${fl==='4F'?`<div class="card"><div class="hd"><b>特展室展櫃平面圖</b></div><div class="bd">
+   <div class="row"><img class="thumb" style="width:120px;height:72px" src="${A('map-2f-art.png')}" alt=""><button class="b">更換</button></div>
+   <div class="hint">疊在底圖上，讓觀眾對得到展櫃編號。</div></div></div>`:''}
+ </div></div>`;};
+
+PAGES.pins=()=>{const fl=S.floor==='4F'?'4F':'2F';S.floor=fl;
+ const pins=(fl==='2F'?PIN2F:PIN4F).slice().sort((a,b)=>(b[3]||0)-(a[3]||0));const sel=S.sel.pin;   /* 待確認的排最前面 */
+ const p=pins[sel===undefined||sel===null?0:sel]||pins[0];
+ return `
+${crumb([['三、地圖與點位'],['導覽點位']])}
+${head('導覽點位','每一則導覽、每一支手語影片、每一個路線站點在底圖上的位置，都在這一頁指定。地圖上拖曳是粗調，右邊打座標是微調。')}
+<div class="note i mb8">位置待確認的點排在清單最前面，地圖上畫成<b>虛線空心</b>。待確認<b>不擋上架</b>，只是前臺的點位卡會寫「位置待確認」。</div>
+${floorTabs(['2F','4F'])}
+<div class="mapedit">
+ <div>${mapCanvas(fl,pins)}
+  <div class="row mt8"><span class="sm muted">共 ${pins.length} 個點位，其中 ${pins.filter(x=>x[3]===1).length} 個待確認</span>
+   <span class="sp" style="flex:1"></span><button class="b s">復原</button><button class="b s">只看待確認</button></div></div>
+ <div>
+ <div class="card"><div class="hd"><b>點位清單</b><span class="sp"></span><select class="inp s" style="height:30px"><option>全部</option><option>導覽</option><option>手語影片</option><option>路線站點</option></select></div>
+ <div class="pinlist">
+  ${pins.map((x,i)=>`<button class="${i===(sel||0)?'on':''}" onclick="S.sel.pin=${i};render()">
+   <span class="no">${x[0]}</span><span class="sp">${fl==='2F'?(x[3]?'手語影片':'導覽／站點'):'導覽'}</span>
+   ${x[3]?'<span class="tag wait">待確認</span>':''}</button>`).join('')}
+ </div></div>
+ <div class="card"><div class="hd"><b>${p[0]}</b></div><div class="bd"><div class="f" style="grid-template-columns:76px 1fr">
+  <label>座標</label><div class="fv"><div class="row">X <input class="inp xs" value="${p[1]}"> Y <input class="inp xs" value="${p[2]}"></div>
+   <div class="hint">底圖像素座標。打數字比拖曳準。</div></div>
+  <label>狀態</label><div class="fv"><label class="chk"><input type="checkbox" ${p[3]===1?'checked':''}>位置待確認</label>
+   <div class="hint">勾起來就先標在地圖上，等館方指定正式位置。</div></div>
+  <label>樓層</label><div class="fv"><select class="inp s"><option>${fl}</option></select></div>
+ </div><div class="row mt12"><button class="b s">在圖上重新點一次</button><button class="b s d">移除點位</button></div></div></div>
+ </div></div>`;};
+
+PAGES.facs=()=>{S.floor='1F';return `
+${crumb([['三、地圖與點位'],['設施點位']])}
+${head('設施點位','廁所、電梯、出入口、服務臺這些設施的位置與說明。地圖上方的「找…」快捷列要顯示哪幾種、照什麼順序，也在這裡設定。')}
+<div class="mapedit">
+ <div>${mapCanvas('1F',FACS_1F.map(f=>[f[1],f[2],f[3],2]))}
+  <div class="row mt8"><button class="b s">新增設施點</button><span class="sm muted">點地圖上的標記可以編輯</span></div></div>
+ <div>
+ <div class="card"><div class="hd"><b>地圖快捷列</b></div><div class="bd">
+  <div class="hint mb8">前臺地圖最上面那一排「找…」按鈕，顯示哪幾種、照這個順序。</div>
+  <div class="pinlist" style="max-height:200px">
+  ${[['ex','找展覽'],['gate','找出入口'],['wc','找廁所'],['elev','找電梯'],['stair','找樓梯']].map((f,i)=>
+   `<button><span class="drag">⠿</span><span class="sp">${f[1]}</span><label class="sw on" onclick="event.stopPropagation();this.classList.toggle('on')"><i></i></label></button>`).join('')}
+  </div>
+  <div class="row mt8"><select class="inp s" style="flex:1"><option>加入：找服務臺</option><option>加入：找寄物</option><option>加入：找商店</option><option>加入：找輕食區</option></select><button class="b s">加入</button></div>
+ </div></div>
+ <div class="card"><div class="hd"><b>設施類型</b></div><div class="bd">
+  <div class="row" style="gap:6px">${FACTYPES.map(t=>`<span class="tag off">${t[1]} ${t[2]}</span>`).join('')}</div>
+  <div class="row mt12"><button class="b s">新增類型</button></div></div></div>
+ </div></div>
+<div class="card mt16"><div class="hd"><b>1F 設施點位</b><span class="sp"></span>
+ <select class="inp m" style="height:30px"><option>1F 大廳</option><option>2F 常設展廳</option><option>4F 特展室</option><option>全區</option></select></div>
+<div class="tw"><table class="t"><thead><tr><th>類型</th><th>名稱</th><th>座標</th><th>說明文字</th><th class="act"></th></tr></thead><tbody>
+${FACS_1F.map(f=>`<tr><td><span class="tag off">${(FACTYPES.find(t=>t[0]===f[0])||['','其他'])[1]}</span></td>
+ <td class="n">${f[1]}</td><td class="num">${f[2]}, ${f[3]}</td>
+ <td class="muted sm">${f[4]||'<span class="tag off">未填</span>'}</td>
+ <td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="card"><div class="hd"><b>地標</b><span class="sp"></span><span class="sm muted">觀眾說「我在這裡」時可以選的地點</span><button class="b s">新增地標</button></div>
+<div class="tw"><table class="t"><thead><tr><th>樓層</th><th>地標名稱</th><th>座標</th><th>描述（觀眾看到的）</th><th class="act"></th></tr></thead><tbody>
+${[['1F','服務臺',1177,675,'大廳右側 i 標誌'],['1F','正門入口',925,835,'大廳正門進來'],['1F','出口',150,727,'大廳左側離館的門（6 號門）'],['1F','電梯口',649,781,'大廳中間的電梯'],['2F','電梯口',717,777,'搭電梯上來的地方'],['2F','展廳出口',322,725,'左側離場的門'],['4F','電梯口',620,433,'搭電梯上來的地方']]
+ .map(l=>`<tr><td class="muted">${l[0]}</td><td class="n">${l[1]}</td><td class="num">${l[2]}, ${l[3]}</td><td class="muted sm">${l[4]}</td><td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>`;};
+
+PAGES.paths=()=>{S.floor=S.floor==='4F'?'4F':'2F';return `
+${crumb([['三、地圖與點位'],['路徑']])}
+${head('路徑','帶路功能走的是這一頁畫的可走區域。前臺的方向文字目前是算出來的，報告書要求後臺也能自己寫一份。')}
+${floorTabs(['1F','2F','4F'])}
+<div class="mapedit">
+ <div>${mapCanvas(S.floor,[],[],`<svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 1536 1024" preserveAspectRatio="none">
+   <polyline points="1190,718 980,700 820,640 660,560 480,470 330,420" fill="none" stroke="#2E5C6E" stroke-width="10" stroke-linecap="round" stroke-dasharray="1 24" opacity=".75"/>
+   <polyline points="820,640 760,800 640,843" fill="none" stroke="#2E5C6E" stroke-width="10" stroke-linecap="round" stroke-dasharray="1 24" opacity=".45"/>
+ </svg>`)}
+  <div class="row mt8"><button class="b s">畫一段路徑</button><button class="b s">標可走區域</button><button class="b s">刪除選取的段</button><span class="sm muted">點兩下結束一段</span></div></div>
+ <div>
+ <div class="card"><div class="hd"><b>連接</b></div><div class="bd"><div class="f" style="grid-template-columns:86px 1fr">
+  <label>電梯</label><div class="fv"><div class="sm">1F (635,730) ↔ 2F (724,726) ↔ 4F (667,364)</div><button class="b s mt8">編輯跨樓層連接</button></div>
+  <label>室內與園區</label><div class="fv"><div class="sm">8 號門（入口）、6 號門（出口）</div>
+    <div class="hint">從館內帶到園區、或從園區帶進館內要經過這兩道門。</div></div>
+ </div></div></div>
+ <div class="card"><div class="hd"><b>方向文字</b><span class="sp"></span><span class="tag gold">報告書</span></div><div class="bd">
+  <div class="note i mb8">前臺目前是依路徑自動算出「往前走 20 公尺後右轉」這類句子。這裡可以針對特定路段改寫成館方自己的說法。</div>
+  <div class="f" style="grid-template-columns:86px 1fr">
+   <label>路段</label><div class="fv"><select class="inp"><option>2F 展廳入口 → 單元三</option><option>1F 大廳 → 電梯</option></select></div>
+   <label>自訂說法</label><div class="fv"><textarea class="inp" style="min-height:70px">從展廳入口直走，看到大片藍色投影牆就左轉。</textarea></div>
+  </div></div></div>
+ </div></div>`;};
+
+PAGES.site=()=>{S.floor='site';return `
+${crumb([['三、地圖與點位'],['園區與離館交通']])}
+${head('園區與離館交通','全區圖上的入口出口、停車場、公車站、YouBike、計程車上車處、園區景點與戶外廁所，以及離館頁要顯示的文字。')}
+<div class="mapedit">
+ <div>${mapCanvas('site',[['8 號門',515,900,0],['6 號門',405,828,0],['遊客停車場',243,1030,0],['洽公停車場',722,692,0],['公車站',300,1087,0],['YouBike',343,1114,1],['廁所',361,867,0],['廁所',281,1013,0],['有情湖',361,735,0],['忘憂湖',342,606,0],['牽手橋',430,682,0],['渡海步道',689,947,0],['湖畔圖書館',170,680,0],['快樂萬花筒',148,890,0]])}</div>
+ <div>
+ <div class="card"><div class="hd"><b>入口與出口</b></div><div class="bd"><div class="f" style="grid-template-columns:76px 1fr">
+  <label>入口</label><div class="fv"><input class="inp" value="展示教育大樓正門入口（8 號門）"><input class="inp mt8" value="進門就是 1F 入口大廳與服務臺。"></div>
+  <label>出口</label><div class="fv"><input class="inp" value="展示教育大樓出口（6 號門）"><input class="inp mt8" value="從 1F 大廳西側出來。"><div class="hint" style="color:var(--warn)">戶外確切位置待館方確認</div></div>
+ </div></div></div>
+ <div class="card"><div class="hd"><b>離館與交通頁的文字</b></div><div class="bd"><div class="f" style="grid-template-columns:76px 1fr">
+  <label>出口</label><div class="fv"><textarea class="inp" style="min-height:58px">離館請走 6 號門，面對大門時在右手邊；8 號門只能進、不能出。</textarea></div>
+  <label>計程車</label><div class="fv"><textarea class="inp" style="min-height:58px">館區沒有固定叫車區，請到洽公停車場上車。</textarea></div>
+  <label>公車路線</label><div class="fv"><textarea class="inp" style="min-height:58px">長和路一段公車站，和順轉運站步行約 5 分鐘。</textarea></div>
+ </div></div></div>
+ </div></div>
+<div class="card mt16"><div class="hd"><b>全區點位</b><span class="sp"></span><button class="b s">新增點位</button></div>
+<div class="tw"><table class="t"><thead><tr><th>類型</th><th>名稱</th><th>座標</th><th>說明與走法</th><th class="act"></th></tr></thead><tbody>
+${[['停車場','遊客停車場',243,1030,'小客車當日當次 50 元，機車免費。'],
+   ['停車場','洽公停車場',722,692,'位於館區東北側、環館道路旁。計程車在這裡上車。'],
+   ['公車站','公車站（長和路）',300,1087,'長和路一段公車站，和順轉運站步行約 5 分鐘。'],
+   ['YouBike','YouBike 站',343,1114,'長和路一段與館前路口。<span class="tag wait">位置待確認</span>'],
+   ['廁所','廁所（展示教育大樓旁）',361,867,'展示教育大樓西側戶外廁所，含無障礙廁所。'],
+   ['廁所','廁所（和樂）',281,1013,'和樂旁戶外廁所，含無障礙廁所。'],
+   ['景點','有情湖',361,735,'展示教育大樓北側湖區。'],
+   ['景點','忘憂湖',342,606,'館區北側湖區，沿棲柳道可環湖散步。'],
+   ['景點','牽手橋',430,682,'橫跨有情湖與忘憂湖。'],
+   ['景點','渡海步道',689,947,'從光電雲牆往水舞臺的水岸步道。'],
+   ['景點','湖畔圖書館',170,680,'09:00–17:00 開放。'],
+   ['景點','快樂萬花筒',148,890,'開館日 09:00–17:00 開放，雨天不開放。']]
+ .map(r=>`<tr><td><span class="tag off">${r[0]}</span></td><td class="n">${r[1]}</td><td class="num">${r[2]}, ${r[3]}</td><td class="muted sm">${r[4]}</td><td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>`;};
+
+/* =====================================================================
+   7. 四、會員與回饋
+   ===================================================================== */
+PAGES.members=()=>`
+${crumb([['四、會員與回饋'],['會員']])}
+${head('會員','收藏、導覽歷程、續聽進度與筆記都是觀眾自己的資料，由系統保存並跨裝置同步。後臺看得到多少，待與館方確認。')}
+<div class="note w mb8"><b>待確認</b>　後臺能看到會員的哪些資料（是否能看到筆記內容、能否代為刪除），這一頁是推論畫的，要請館方與個資承辦確認後定案。</div>
+<div class="tabs">${[['list','會員清單'],['login','登入方式設定']].map(([k,n])=>`<button class="${(S.tab.m||'list')===k?'on':''}" onclick="S.tab.m='${k}';render()">${n}</button>`).join('')}</div>
+${(S.tab.m||'list')==='list'?`
+${tools({ph:'搜尋 Email 或暱稱',filters:[['全部登入方式','Google','Apple','LINE','Email'],['全部狀態','正常','停用','已刪除']],right:['<button class="b s">匯出清單</button>']})}
+<div class="kpis mb8" style="margin-bottom:14px">
+ <div class="kpi"><div class="k">會員總數</div><div class="v">1,284</div><div class="t">本月 +96</div></div>
+ <div class="kpi"><div class="k">本月有登入</div><div class="v">412</div><div class="t">+12%</div></div>
+ <div class="kpi"><div class="k">有收藏紀錄</div><div class="v">733</div><div class="t">　</div></div>
+ <div class="kpi"><div class="k">本月刪除帳號</div><div class="v">3</div><div class="t">　</div></div></div>
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th>會員</th><th>登入方式</th><th>註冊</th><th>最後登入</th><th>收藏</th><th>導覽歷程</th><th>筆記</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${[['王○明','w***@gmail.com','Google','2026-09-12','2026-12-02',14,38,6,'正常'],
+   ['陳○如','c***@icloud.com','Apple','2026-10-03','2026-12-01',7,21,2,'正常'],
+   ['LINE 使用者 A','—','LINE','2026-11-20','2026-11-28',3,9,0,'正常'],
+   ['林○華','l***@yahoo.com.tw','Email','2026-08-05','2026-11-14',22,61,11,'正常'],
+   ['（已刪除帳號）','—','Google','2026-07-19','2026-11-30',0,0,0,'已刪除']]
+ .map(r=>`<tr><td><div class="n">${r[0]}</div><div class="sm muted">${r[1]}</div></td>
+ <td><span class="tag off">${r[2]}</span></td><td class="num">${r[3]}</td><td class="num">${r[4]}</td>
+ <td class="num">${r[5]}</td><td class="num">${r[6]}</td><td class="num">${r[7]}</td>
+ <td><span class="tag ${r[8]==='正常'?'on':'off'}">${r[8]}</span></td>
+ <td class="act"><button class="b q s">檢視</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">觀眾在前臺「帳號與隱私」按刪除、確認後就立即刪除，不需要後臺核准。「下載我的資料」也是觀眾自己按，不是後臺功能。</span></div></div>
+<div class="note i mt12">不含通知與訂閱：本系統沒有推播與電子報，會員資料裡不會有這兩項。</div>
+`:`
+<div class="card"><div class="hd"><b>開放哪些登入方式</b></div><div class="bd">
+ <div class="hint mb8">徵求文件四（一）列出四種。實際要開哪幾種，依本館需求確認。</div>
+ ${[['Google',1],['Apple',1],['LINE',1],['Email（自行註冊）',0]].map(([n,on])=>
+  `<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line-2)"><label class="sw ${on?'on':''}" onclick="this.classList.toggle('on')"><i></i></label>
+   <b style="min-width:150px">${n}</b><span class="sm muted">${on?'已啟用':'未啟用'}</span>
+   <span class="sp" style="flex:1"></span><button class="b s">設定金鑰</button></div>`).join('')}
+ <div class="note i mt12">關掉某一種登入方式之前，先確認沒有觀眾只靠那一種登入——他們會進不來自己的收藏。</div>
+</div></div>`}`;
+
+PAGES.reviews=()=>`
+${crumb([['四、會員與回饋'],['展覽評論審核']])}
+${head('展覽評論審核','觀眾對展覽的星等與留言。預設送出後先進審核中，通過才會在前臺公開。')}
+${tools({ph:'搜尋留言內容',filters:[['全部展覽','斯土斯民','萬相天后','邊界之外'],['全部狀態','審核中','公開','不公開'],['全部星等','5 星','4 星','3 星','2 星','1 星']],right:['<button class="b s">批次通過</button>','<button class="b s">匯出</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th>展覽</th><th>會員</th><th>星等</th><th>內容</th><th>送出時間</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${[['萬相天后','王○明',5,'展場氣氛做得很好，媽祖神像那一區看了很久。導覽的語音很清楚。','2026-12-02 15:21','審核中'],
+   ['斯土斯民','陳○如',4,'內容很豐富，但有幾件展品的導覽文字太長，聽到一半會分心。','2026-12-02 11:04','公開'],
+   ['邊界之外','林○華',5,'第一次知道這些故事，看完心情很複雜。推薦。','2026-12-01 17:48','公開'],
+   ['萬相天后','（匿名）',1,'＊＊＊＊（含不當用語）','2026-12-01 09:12','不公開'],
+   ['斯土斯民','李○真',3,'人太多，有些展櫃擠不進去。展覽本身很好。','2026-11-30 14:30','審核中']]
+ .map(r=>`<tr><td class="n">${r[0]}</td><td class="muted">${r[1]}</td>
+ <td style="color:var(--gold);white-space:nowrap">${'★'.repeat(r[2])}<span style="color:#DDE2E6">${'★'.repeat(5-r[2])}</span></td>
+ <td class="muted sm" style="max-width:340px">${r[3]}</td><td class="num">${r[4]}</td>
+ <td><span class="tag ${r[5]==='公開'?'on':r[5]==='審核中'?'wait':'bad'}">${r[5]}</span></td>
+ <td class="act">${r[5]==='審核中'?'<button class="b q s">公開</button><button class="b q s">不公開</button>':'<button class="b q s">改狀態</button>'}</td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="card"><div class="hd"><b>審核設定</b></div><div class="bd"><div class="f w">
+ <label>新評論預設狀態</label><div class="fv"><div class="row"><label class="chk"><input type="radio" name="rv" checked>先進審核中</label><label class="chk"><input type="radio" name="rv">直接公開</label></div></div>
+ <label>不當留言</label><div class="fv"><label class="chk"><input type="checkbox" checked>自動擋下含關鍵字的留言並標為不公開</label>
+  <input class="inp mt8" placeholder="關鍵字，用逗號分隔" value="（已設定 42 個關鍵字）">
+  <div class="hint">依據：10/30 審查意見 #20。被擋下的留言仍然保留，只是不公開。</div></div>
+ <label>低分通知</label><div class="fv"><label class="chk"><input type="checkbox" checked>收到 2 星以下評論時寄信通知</label></div>
+</div></div></div>`;
+
+PAGES.feedback=()=>`
+${crumb([['四、會員與回饋'],['意見回饋']])}
+${head('意見回饋','前臺意見回饋彈窗送出的內容。類型選項可以自己設定。')}
+${tools({ph:'搜尋內容或 Email',filters:[['全部類型','內容有誤','操作問題','建議','其他'],['全部狀態','未讀','已讀','已處理']],right:['<button class="b s">標記已讀</button>','<button class="b s">匯出 CSV</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th>類型</th><th>意見內容</th><th>Email</th><th>送出時間</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${[['內容有誤','803 那則的年代寫錯了，應該是清代不是明代。','w***@gmail.com','2026-12-03 10:12','未讀'],
+   ['操作問題','地圖在 iPhone 上縮放會卡住。','—','2026-12-02 16:40','已讀'],
+   ['建議','希望手語影片可以加上速度調整。','c***@icloud.com','2026-12-02 09:55','已處理'],
+   ['其他','志工很親切，謝謝。','—','2026-12-01 13:20','已讀'],
+   ['內容有誤','英文版的展覽介紹有一句翻譯怪怪的。','l***@yahoo.com.tw','2026-11-30 18:02','未讀']]
+ .map(r=>`<tr><td><span class="tag off">${r[0]}</span></td><td class="${r[4]==='未讀'?'n':'muted'}" style="max-width:380px">${r[1]}</td>
+ <td class="muted sm">${r[2]}</td><td class="num">${r[3]}</td>
+ <td><span class="tag ${r[4]==='未讀'?'wait':r[4]==='已處理'?'on':'off'}">${r[4]}</span></td>
+ <td class="act"><button class="b q s">檢視</button></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="card"><div class="hd"><b>回饋類型選項</b><span class="sp"></span><button class="b s">新增類型</button></div>
+<div class="bd"><div class="row" style="gap:8px">
+ ${['內容有誤','操作問題','建議','其他'].map(t=>`<span class="tag brand" style="height:28px;padding:0 10px">${t} <button class="b q s" style="padding:0 2px">✕</button></span>`).join('')}
+</div><div class="hint mt8">前臺意見回饋彈窗的下拉選單會跟著這裡改。</div></div></div>`;
+
+/* =====================================================================
+   8. 五、全站設定
+   ===================================================================== */
+PAGES.i18n=()=>{const t=S.tab.i18n||'ui';return `
+${crumb([['五、全站設定'],['介面語言與翻譯']])}
+${head('介面語言與翻譯','這一頁管的是「介面固定文字」——按鈕、提示、使用說明。展覽、導覽、路線這些內容的翻譯，在各自的內容頁維護。')}
+<div class="tabs">${[['ui','介面語言'],['track','音軌語言'],['text','固定文字'],['queue','待審清單']].map(([k,n])=>`<button class="${t===k?'on':''}" onclick="S.tab.i18n='${k}';render()">${n}</button>`).join('')}</div>
+${t==='ui'?`
+<div class="card"><div class="hd"><b>介面語言</b><span class="sp"></span><button class="b s" onclick="toast('可以一次勾選多種語系加入（審查意見 #14）')">新增語系</button></div>
+<div class="tw"><table class="t"><thead><tr><th style="width:28px"></th><th>語言</th><th>代碼</th><th>固定文字完成度</th><th>內容完成度</th><th style="width:70px">啟用</th></tr></thead><tbody>
+${[['繁體中文','zh-TW',100,100],['English','en',100,86],['日本語','ja',94,41],['한국어','ko',88,12]]
+ .map(r=>`<tr><td class="drag">⠿</td><td class="n">${r[0]}</td><td class="num">${r[1]}</td>
+ <td><div class="bar" style="grid-template-columns:1fr 46px"><div class="tr"><i style="width:${r[2]}%"></i></div><div class="vv">${r[2]}%</div></div></td>
+ <td><div class="bar" style="grid-template-columns:1fr 46px"><div class="tr"><i class="g" style="width:${r[3]}%"></i></div><div class="vv">${r[3]}%</div></div></td>
+ <td><label class="sw on" onclick="this.classList.toggle('on')"><i></i></label></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="note i mt12">新增語系時可以一次勾選多種，系統會把固定文字先用 AI 翻一份草稿，再由人逐條審。</div>
+`:t==='track'?`
+<div class="card"><div class="hd"><b>音軌語言</b><span class="sp"></span><button class="b s">新增音軌語言</button></div>
+<div class="tw"><table class="t"><thead><tr><th>名稱</th><th>縮寫</th><th>歸屬哪個介面語言</th><th>有音檔的導覽</th><th class="act"></th></tr></thead><tbody>
+${TRACK_LANGS.map((l,i)=>`<tr><td class="n">${l[0]}</td><td class="num">${l[1]}</td><td>${l[2]}</td>
+ <td class="num">${[12,12,10,0,0,0][i]} 則</td><td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">音軌語言不等於介面語言。臺灣台語與客語的音檔掛在繁體中文介面底下，介面不會多出兩種語言。</span></div></div>
+`:t==='text'?`
+${langTabs({zh:1,en:1,ja:2,ko:2})}
+${tools({ph:'搜尋原文或翻譯',filters:[['全部區塊','首頁','導覽播放器','地圖','使用說明','帳號與隱私'],['全部狀態','已審核','AI 翻譯','未建立']],right:['<button class="b s">匯出 CSV</button>','<button class="b s">匯入</button>']})}
+<div class="card"><div class="tw"><table class="t"><thead><tr><th style="width:120px">鍵</th><th style="width:30%">繁體中文</th><th>${LANGS.find(l=>l[0]===S.lang)[1]}</th><th style="width:110px">狀態</th><th class="act"></th></tr></thead><tbody>
+${[['home.today','本日開館時間','Today\'s hours',1],['home.resume','繼續上次的導覽','Continue where you left off',1],
+   ['player.speed','播放速度','Playback speed',2],['map.findwc','找廁所','Find restroom',1],
+   ['help.title','使用說明','How to use this guide',2],['acct.delete','刪除帳號','Delete account',1],
+   ['guide.ai','由 AI 翻譯','Translated by AI',2]]
+ .map(r=>`<tr><td class="num">${r[0]}</td><td class="n">${r[1]}</td><td class="muted">${r[2]}</td>
+ <td>${r[3]===1?'<span class="tag on">已審核</span>':'<span class="tag ai">AI 翻譯</span>'}</td>
+ <td class="act">${r[3]===2?'<button class="b q s">標為已審核</button>':''}<button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>
+`:`
+<div class="note i mb8">這裡把<b>全站所有頁面</b>還沒人工確認的翻譯集中起來，可以一次審一批，不用一頁一頁點進去。</div>
+${tools({ph:'搜尋',filters:[['全部語言','English','日本語','한국어'],['全部來源','展覽','導覽內容','主題路線','常見問題','介面固定文字'],['全部狀態','AI 翻譯待審','原文已改待更新']],right:['<button class="b s">全部標為已審核</button>']})}
+<div class="card"><div class="tw"><table class="t"><thead><tr><th style="width:28px"><input type="checkbox"></th><th>來源</th><th>項目</th><th>語言</th><th>狀態</th><th class="act"></th></tr></thead><tbody>
+${[['導覽內容','803 海濱神姑：海口女巫的天后之路','日本語',2],
+   ['導覽內容','803 海濱神姑：海口女巫的天后之路','English',2],
+   ['展覽','萬相天后：臺灣媽祖信仰文化特展','English',2],
+   ['導覽內容','五、新秩序下的苦悶與夢想（單元總說）','English',3],
+   ['主題路線','「聽」的臺灣史','English',2],
+   ['常見問題','有 Wi-Fi 嗎？','日本語',2],
+   ['介面固定文字','player.speed 播放速度','한국어',2]]
+ .map(r=>`<tr><td><input type="checkbox"></td><td><span class="tag off">${r[0]}</span></td><td class="n">${r[1]}</td>
+ <td>${r[2]}</td><td>${r[3]===2?'<span class="tag ai">AI 翻譯待審</span>':'<span class="tag wait">原文已改・待更新</span>'}</td>
+ <td class="act"><button class="b q s">開啟並比對</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">繁中一改，其他三語會自動標成「原文已改・待更新」，不會悄悄留著舊翻譯。</span></div></div>`}`;};
+
+PAGES.offline=()=>`
+${crumb([['五、全站設定'],['離線預載']])}
+${head('離線預載','館內 Wi-Fi 約 30 分鐘會登出，觀眾可以先把內容下載到手機。這裡設定哪些展覽可以預載、算出檔案大小。')}
+<div class="card"><div class="hd"><b>可預載的範圍</b></div>
+<div class="tw"><table class="t"><thead><tr><th>展覽</th><th>內容範圍</th><th>檔案大小</th><th>版本</th><th style="width:70px">開放預載</th></tr></thead><tbody>
+${[['斯土斯民：臺灣的故事','41 則導覽文字＋21 支手語影片＋2F 地圖','312 MB','v12・2026-12-02',1],
+   ['萬相天后','6 則導覽＋中英日音檔＋4F 地圖','86 MB','v8・2026-11-28',1],
+   ['邊界之外‧島嶼之中','6 則導覽＋中英音檔＋4F 地圖','74 MB','v5・2026-11-20',1],
+   ['參觀前先聽','文字稿＋4 語音檔＋手語影片','48 MB','v3・2026-11-15',1],
+   ['主題路線（3 條）','站點圖文＋2F 地圖','22 MB','v4・2026-11-30',0]]
+ .map(r=>`<tr><td class="n">${r[0]}</td><td class="muted sm">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td>
+ <td><label class="sw ${r[4]?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">全部開放的話，觀眾一次要下載約 542 MB。建議只開常設展與現正展出的特展。</span></div></div>
+<div class="card"><div class="hd"><b>設定</b></div><div class="bd"><div class="f w">
+ <label>內容更新後</label><div class="fv"><label class="chk"><input type="checkbox" checked>通知已預載的觀眾有新版本</label></div>
+ <label>手機端保留</label><div class="fv"><div class="row">離開館區 <input class="inp xs" value="30"> 天後自動清除</div></div>
+</div></div></div>`;
+
+PAGES.privacy=()=>`
+${crumb([['五、全站設定'],['隱私權政策與個資聲明']])}
+${head('隱私權政策與個資聲明','登入頁與「帳號與隱私」會顯示的內容。蒐集了哪些個資，也在這裡列清楚。')}
+<div class="split"><div>
+${langTabs({zh:1,en:1,ja:2,ko:0})}
+${pubBar(1)}
+<div class="card"><div class="hd"><b>內容</b></div><div class="bd">
+${bilingual('隱私權政策','國立臺灣歷史博物館（以下簡稱本館）為保護您的個人資料⋯⋯','The National Museum of Taiwan History (the Museum) is committed to protecting your personal data⋯',1,{area:1,h:150,wide:1})}
+${bilingual('個資蒐集聲明','本系統於您登入時蒐集下列個人資料⋯⋯','When you sign in, this system collects the following personal data⋯',1,{area:1,h:110,wide:1})}
+</div></div>
+<div class="card"><div class="hd"><b>蒐集的個人資料項目</b><span class="sp"></span><button class="b s">新增項目</button></div>
+<div class="tw"><table class="t"><thead><tr><th>項目</th><th>來源</th><th>用途</th><th>保存期間</th><th class="act"></th></tr></thead><tbody>
+${[['Email','登入提供者','識別帳號、寄送通知','帳號存續期間'],
+   ['暱稱與頭像','登入提供者','顯示在個人頁','帳號存續期間'],
+   ['收藏與導覽歷程','觀眾使用本系統','跨裝置同步、繼續上次的導覽','帳號存續期間'],
+   ['筆記內容','觀眾自行輸入','跨裝置同步','帳號存續期間'],
+   ['意見回饋的 Email','觀眾自行填寫（選填）','回覆意見','2 年']]
+ .map(r=>`<tr><td class="n">${r[0]}</td><td class="muted sm">${r[1]}</td><td class="muted sm">${r[2]}</td><td class="muted sm">${r[3]}</td><td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">觀眾可以在前臺「帳號與隱私」自行下載資料、刪除帳號，不需要後臺處理。</span></div></div>
+</div>
+${preview('home','前臺的登入頁與「帳號與隱私」浮層。')}
+</div>`;
+
+PAGES.api=()=>`
+${crumb([['五、全站設定'],['外部介接與 API 金鑰']])}
+${head('外部介接與 API 金鑰','智慧服務平臺的導流設定，以及對外 API 的金鑰管理。')}
+<div class="card"><div class="hd"><b>智慧服務平臺</b></div><div class="bd"><div class="f w">
+ <label>導流網址</label><div class="fv"><input class="inp" value="https://smart.nmth.gov.tw/launch?app=guide"></div>
+ <label>帶入參數</label><div class="fv"><input class="inp" value="?from=platform&lang={lang}&go={target}"><div class="hint">觀眾從平臺進來時，前臺會多出一列「返回智慧服務平臺」。</div></div>
+ <label>返回平臺的列</label><div class="fv"><label class="sw on" onclick="this.classList.toggle('on')"><i></i>顯示</label>
+  <input class="inp mt8" value="← 返回智慧服務平臺"></div>
+ <label>測試</label><div class="fv"><a class="b s" href="${FE}index.html?from=platform" target="_blank">用平臺參數開啟前臺 ↗</a></div>
+</div></div></div>
+<div class="card"><div class="hd"><b>API 金鑰</b><span class="sp"></span><button class="b p s">建立金鑰</button></div>
+<div class="tw"><table class="t"><thead><tr><th>名稱</th><th>金鑰</th><th>權限</th><th>建立</th><th>最後使用</th><th class="act"></th></tr></thead><tbody>
+${[['智慧服務平臺','nmth_live_••••••••3f2a','讀取展覽與導覽','2026-09-01','2026-12-03 08:41'],
+   ['官網資料擷取','nmth_sync_••••••••91c7','寫入官網擷取欄位','2026-08-14','2026-12-03 06:00'],
+   ['GA4 串聯','nmth_ga_••••••••02bd','寫入事件','2026-10-22','2026-12-03 10:05']]
+ .map(r=>`<tr><td class="n">${r[0]}</td><td class="num">${r[1]}</td><td class="muted sm">${r[2]}</td><td class="num">${r[3]}</td><td class="num">${r[4]}</td>
+ <td class="act"><button class="b q s">重新產生</button><button class="b q s d">停用</button></td></tr>`).join('')}
+</tbody></table></div></div>`;
+
+/* =====================================================================
+   9. 六、AI 知識庫
+   ===================================================================== */
+PAGES.ai=()=>`
+${crumb([['六、AI 知識庫'],['AI 知識庫設定']])}
+${head('AI 知識庫設定','AI 導覽助理拿哪些內容當知識來源、開放在哪幾檔展覽、查不到時回什麼。','<span class="tag off" style="height:26px;padding:0 10px">前臺尚未實作</span>')}
+<div class="note i mb8">依據：報告書與 11/13 簡報 P38–39、技術審查 #6。前臺原型還沒有 AI 助理的畫面，這一頁先把欄位定義出來。</div>
+<div class="card"><div class="hd"><b>功能開關</b></div><div class="bd"><div class="f w">
+ <label>AI 導覽助理</label><div class="fv"><label class="sw" onclick="this.classList.toggle('on')"><i></i>開啟（目前關閉）</label></div>
+ <label>開放的展覽<small>先開放具語音導覽的特展</small></label><div class="fv">
+  ${EX.filter(e=>e.k!=='next').map(e=>`<label class="chk" style="display:flex;padding:5px 0"><input type="checkbox" ${e.k!=='perm'?'checked':''}>${e.n}
+   ${e.k==='perm'?'<span class="tag off">無語音導覽</span>':'<span class="tag brand">有語音導覽</span>'}</label>`).join('')}</div>
+</div></div></div>
+<div class="card"><div class="hd"><b>知識來源</b></div>
+<div class="tw"><table class="t"><thead><tr><th>來源</th><th>範圍</th><th>筆數</th><th>最後索引</th><th style="width:70px">納入</th></tr></thead><tbody>
+${[['常見問題','全部 9 題','9','2026-12-03 10:12',1],
+   ['導覽內容的介紹文字與逐字稿','已上架的展覽','53','2026-12-03 06:30',1],
+   ['展覽介紹','官網擷取的介紹文','3','2026-12-03 06:30',1],
+   ['參觀前先聽文字稿','全文','1','2026-11-15 14:00',1],
+   ['開放時間與休館日','結構化欄位','—','2026-12-03 06:00',1],
+   ['意見回饋內容','—','—','—',0]]
+ .map(r=>`<tr><td class="n">${r[0]}</td><td class="muted sm">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td>
+ <td><label class="sw ${r[4]?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="card"><div class="hd"><b>回答方式</b></div><div class="bd"><div class="f w">
+ <label>預設提問<small>觀眾打開助理時先看到的幾個問題</small></label><div class="fv">
+  ${['這個展覽在講什麼？','有哪些必看的展品？','廁所在哪裡？','今天有什麼活動？'].map(q=>
+   `<div class="row" style="padding:4px 0"><span class="drag">⠿</span><input class="inp" value="${q}"><button class="b q s">✕</button></div>`).join('')}
+  <button class="b s mt8">新增一則</button></div>
+ <label>查無資料時的回覆</label><div class="fv"><textarea class="inp" style="min-height:70px">這個問題我手邊沒有資料。可以到 1F 服務臺詢問，或看看「常見問題」。</textarea></div>
+ <label>「由 AI 產生」標示</label><div class="fv"><label class="sw on" onclick="this.classList.toggle('on')"><i></i>每則回答都標示</label>
+  <div class="hint">依據：11/13 簡報 P38–39。讓觀眾知道這段話不是館方逐字寫的。</div></div>
+</div></div></div>`;
+
+PAGES.usage=()=>`
+${crumb([['六、AI 知識庫'],['AI 與翻譯使用量']])}
+${head('AI 與翻譯使用量','AI 問答與 AI 翻譯用了多少。用來對帳與抓異常。')}
+<div class="row mb8" style="margin-bottom:14px"><select class="inp m"><option>本月（2026-12）</option><option>上月</option><option>自訂期間</option></select>
+ <span class="sp" style="flex:1"></span><button class="b s">匯出 CSV</button></div>
+<div class="kpis">
+ <div class="kpi"><div class="k">AI 問答次數</div><div class="v">0</div><div class="t">功能尚未開啟</div></div>
+ <div class="kpi"><div class="k">AI 翻譯字數</div><div class="v">184,220</div><div class="t">本月 +22%</div></div>
+ <div class="kpi"><div class="k">人工審核通過</div><div class="v">61%</div><div class="t dn">較上月 −4%</div></div>
+ <div class="kpi"><div class="k">估計費用</div><div class="v">NT$ 2,140</div><div class="t">　</div></div></div>
+<div class="card mt16"><div class="hd"><b>AI 翻譯用量（依語言）</b></div><div class="bd"><div class="bars">
+${[['English',86400,100],['日本語',62300,72],['한국어',35520,41]].map(r=>
+ `<div class="bar"><div>${r[0]}</div><div class="tr"><i style="width:${r[2]}%"></i></div><div class="vv">${r[1].toLocaleString()} 字</div></div>`).join('')}
+</div></div></div>
+<div class="card"><div class="hd"><b>用量明細</b></div>
+<div class="tw"><table class="t"><thead><tr><th>日期</th><th>項目</th><th>對象</th><th>語言</th><th>字數</th><th>操作者</th></tr></thead><tbody>
+${[['2026-12-02','AI 翻譯','803 海濱神姑',  '日本語','1,240','陳小姐'],
+   ['2026-12-02','AI 翻譯','803 海濱神姑',  'English','1,180','陳小姐'],
+   ['2026-12-01','AI 翻譯','介面固定文字（批次 42 筆）','한국어','3,860','系統'],
+   ['2026-11-30','AI 翻譯','「聽」的臺灣史','English','720','王先生']]
+ .map(r=>`<tr><td class="num">${r[0]}</td><td>${r[1]}</td><td class="n">${r[2]}</td><td>${r[3]}</td><td class="num">${r[4]}</td><td class="muted">${r[5]}</td></tr>`).join('')}
+</tbody></table></div></div>`;
+
+/* =====================================================================
+   10. 七、系統管理
+   ===================================================================== */
+PAGES.accounts=()=>`
+${crumb([['七、系統管理'],['帳號與權限']])}
+${head('帳號與權限','四種角色，權限可以細到單一展覽。帳號怎麼申請、誰核准，流程待館方決定。')}
+<div class="note w mb8"><b>待確認</b>　帳號申請流程未定（徵求文件二（四）1、審查意見 #25）。目前先畫成由系統管理員直接建立。</div>
+${tools({ph:'搜尋姓名或帳號',filters:[['全部角色','系統管理員','內容管理者','內容編輯','檢視者'],['全部狀態','啟用','停用']],right:['<button class="b p s">新增帳號</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th>姓名</th><th>帳號</th><th>角色</th><th>可操作範圍</th><th>最後登入</th><th style="width:70px">啟用</th><th class="act"></th></tr></thead><tbody>
+${[['王大為','wang','系統管理員','全部','2026-12-03 08:50',1],
+   ['陳小姐','chen','內容管理者','全部展覽與地圖','2026-12-03 09:12',1],
+   ['李先生','lee','內容編輯','萬相天后、邊界之外','2026-12-02 14:30',1],
+   ['張小姐','chang','內容編輯','斯土斯民（常設展）','2026-11-28 11:02',1],
+   ['吳先生','wu','檢視者','統計與異動紀錄','2026-10-14 16:40',0]]
+ .map(r=>`<tr><td class="n">${r[0]}</td><td class="num">${r[1]}</td>
+ <td><span class="tag ${r[2]==='系統管理員'?'brand':'off'}">${r[2]}</span></td>
+ <td class="muted sm">${r[3]}</td><td class="num">${r[4]}</td>
+ <td><label class="sw ${r[5]?'on':''}" onclick="this.classList.toggle('on')"><i></i></label></td>
+ <td class="act"><button class="b q s">編輯</button></td></tr>`).join('')}
+</tbody></table></div></div>
+<div class="card"><div class="hd"><b>角色與可操作範圍</b></div>
+<div class="tw"><table class="t"><thead><tr><th>功能</th><th>系統管理員</th><th>內容管理者</th><th>內容編輯</th><th>檢視者</th></tr></thead><tbody>
+${[['展覽與導覽內容','新增／編輯／上下架','新增／編輯／上下架','編輯指定展覽','檢視'],
+   ['地圖與點位','全部','全部','編輯指定展覽的點位','檢視'],
+   ['首頁與全站設定','全部','編輯','—','檢視'],
+   ['會員與回饋','全部','檢視與審核','—','檢視'],
+   ['帳號與權限','全部','—','—','—'],
+   ['異動紀錄與統計','全部','檢視','檢視自己的','檢視']]
+ .map(r=>`<tr><td class="n">${r[0]}</td>${r.slice(1).map(c=>`<td class="muted sm">${c}</td>`).join('')}</tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">「編輯指定展覽」＝建帳號時勾選哪幾檔展覽，只看得到那幾檔。</span></div></div>`;
+
+PAGES.audit=()=>`
+${crumb([['七、系統管理'],['異動紀錄']])}
+${head('異動紀錄','誰、什麼時候、從哪裡、改了什麼。登入與操作紀錄直接查得到 6 個月以上。')}
+${tools({ph:'搜尋對象或內容',filters:[['全部操作者','王大為','陳小姐','李先生','系統'],['全部動作','登入','新增','修改','刪除','上架','下架'],['最近 7 天','最近 30 天','最近 6 個月','自訂期間']],right:['<button class="b s">匯出 CSV</button>']})}
+<div class="card"><div class="tw"><table class="t">
+<thead><tr><th>時間</th><th>操作者</th><th>來源 IP</th><th>動作</th><th>對象</th><th>異動內容</th></tr></thead><tbody>
+${[['2026-12-03 09:12','陳小姐','10.1.3.42','登入','—','—'],
+   ['2026-12-03 06:00','系統','—','修改','開放時間與休館日','官網擷取：臨時休館新增 2027-01-15'],
+   ['2026-12-02 16:41','陳小姐','10.1.3.42','修改','導覽內容 803 海濱神姑','日文逐字稿（AI 翻譯）、韓文音檔未上傳'],
+   ['2026-12-02 15:50','陳小姐','10.1.3.42','上架','導覽內容 819 善願必佑','狀態 未上架 → 已上架'],
+   ['2026-12-02 11:20','李先生','10.1.3.57','修改','導覽點位','803 座標 (1120,540) → (1144,559)'],
+   ['2026-12-01 17:30','王大為','10.1.3.10','新增','帳號 chang','角色：內容編輯，範圍：斯土斯民'],
+   ['2026-12-01 09:12','系統','—','修改','展覽評論','自動擋下含不當用語的留言，標為不公開']]
+ .map(r=>`<tr><td class="num">${r[0]}</td><td class="n">${r[1]}</td><td class="num">${r[2]}</td>
+ <td><span class="tag ${r[3]==='刪除'?'bad':r[3]==='上架'?'on':'off'}">${r[3]}</span></td>
+ <td>${r[4]}</td><td class="muted sm">${r[5]}</td></tr>`).join('')}
+</tbody></table></div>
+<div class="ft"><span class="sm muted">依據：徵求文件二（四）2、審查意見 #29。保存期限與可查詢範圍要和工程確認資料庫容量。</span></div></div>`;
+
+PAGES.stats=()=>{const t=S.tab.st||'use';return `
+${crumb([['七、系統管理'],['統計']])}
+${head('統計','使用、內容瀏覽、導覽使用、回饋四個面向。可以自訂期間，列印或匯出。')}
+<div class="row mb8" style="margin-bottom:14px">
+ <select class="inp m"><option>本月（2026-12-01 ~ 12-03）</option><option>上月</option><option>近 90 天</option><option>自訂期間</option></select>
+ <select class="inp s"><option>全部語言</option><option>繁體中文</option><option>English</option><option>日本語</option><option>한국어</option></select>
+ <span class="sp" style="flex:1"></span>
+ <button class="b s" onclick="window.print()">列印</button>
+ <select class="inp s" style="height:30px"><option>匯出 CSV</option><option>匯出 ODS</option><option>匯出 XLS</option><option>匯出 PDF</option></select></div>
+<div class="tabs">${[['use','使用'],['view','內容瀏覽'],['guide','導覽使用'],['fb','回饋']].map(([k,n])=>`<button class="${t===k?'on':''}" onclick="S.tab.st='${k}';render()">${n}</button>`).join('')}</div>
+${t==='use'?`
+<div class="kpis">
+ <div class="kpi"><div class="k">進站人次</div><div class="v">3,412</div><div class="t">較上月 +18%</div></div>
+ <div class="kpi"><div class="k">平均停留</div><div class="v">24:30</div><div class="t">+2:10</div></div>
+ <div class="kpi"><div class="k">掃 QR Code 進站</div><div class="v">68%</div><div class="t">　</div></div>
+ <div class="kpi"><div class="k">會員登入比例</div><div class="v">31%</div><div class="t dn">−3%</div></div></div>
+<div class="card mt16"><div class="hd"><b>進站方式</b></div><div class="bd"><div class="bars">
+${[['展籤 QR Code',1420,100],['展場入口 QR Code',892,63],['官網連結',544,38],['智慧服務平臺',318,22],['直接輸入網址',238,17]]
+ .map(r=>`<div class="bar"><div>${r[0]}</div><div class="tr"><i style="width:${r[2]}%"></i></div><div class="vv">${r[1].toLocaleString()}</div></div>`).join('')}
+</div></div></div>
+<div class="card"><div class="hd"><b>介面語言</b></div><div class="bd"><div class="bars">
+${[['繁體中文',2621,100],['English',521,20],['日本語',188,7],['한국어',82,3]]
+ .map(r=>`<div class="bar"><div>${r[0]}</div><div class="tr"><i class="g" style="width:${r[2]}%"></i></div><div class="vv">${r[1].toLocaleString()}</div></div>`).join('')}
+</div></div></div>
+`:t==='view'?`
+<div class="card"><div class="hd"><b>內容瀏覽排行</b></div>
+<div class="tw"><table class="t"><thead><tr><th>排名</th><th>內容</th><th>展覽</th><th>瀏覽</th><th>平均停留</th></tr></thead><tbody>
+${[['萬相天后（展覽頁）','萬相天后',1842,'3:12'],['斯土斯民（展覽頁）','斯土斯民',1620,'4:05'],
+   ['803 海濱神姑','萬相天后',1204,'2:40'],['參觀前先聽','—',1088,'1:52'],
+   ['「聽」的臺灣史','主題路線',742,'5:20'],['806 海上福星','萬相天后',688,'2:15']]
+ .map((r,i)=>`<tr><td class="num">${i+1}</td><td class="n">${r[0]}</td><td class="muted">${r[1]}</td><td class="num">${r[2].toLocaleString()}</td><td class="num">${r[3]}</td></tr>`).join('')}
+</tbody></table></div></div>
+`:t==='guide'?`
+<div class="kpis">
+ <div class="kpi"><div class="k">語音播放次數</div><div class="v">6,208</div><div class="t">+14%</div></div>
+ <div class="kpi"><div class="k">聽完比例</div><div class="v">62%</div><div class="t">+5%</div></div>
+ <div class="kpi"><div class="k">手語影片播放</div><div class="v">412</div><div class="t">+31%</div></div>
+ <div class="kpi"><div class="k">地圖帶路次數</div><div class="v">1,944</div><div class="t">　</div></div></div>
+<div class="card mt16"><div class="hd"><b>最常被「帶我去」的地點</b></div><div class="bd"><div class="bars">
+${[['廁所',612,100],['電梯',388,63],['出口（6 號門）',302,49],['第一特展室',244,40],['服務臺',188,31]]
+ .map(r=>`<div class="bar"><div>${r[0]}</div><div class="tr"><i style="width:${r[2]}%"></i></div><div class="vv">${r[1]}</div></div>`).join('')}
+</div></div></div>
+`:`
+<div class="kpis">
+ <div class="kpi"><div class="k">意見回饋</div><div class="v">38</div><div class="t">本月</div></div>
+ <div class="kpi"><div class="k">展覽評論</div><div class="v">124</div><div class="t">+22</div></div>
+ <div class="kpi"><div class="k">平均星等</div><div class="v">4.3</div><div class="t">　</div></div>
+ <div class="kpi"><div class="k">2 星以下</div><div class="v">6</div><div class="t dn">需要處理</div></div></div>
+<div class="card mt16"><div class="hd"><b>意見回饋類型</b></div><div class="bd"><div class="bars">
+${[['內容有誤',14,100],['操作問題',11,79],['建議',9,64],['其他',4,29]]
+ .map(r=>`<div class="bar"><div>${r[0]}</div><div class="tr"><i style="width:${r[2]}%"></i></div><div class="vv">${r[1]}</div></div>`).join('')}
+</div></div></div>`}
+<div class="note i mt16">GA4 串聯：事件清單待定義（徵求文件二（五））。定義好之前，上面的數字是系統自己記的。</div>`;};
+
+PAGES.login=()=>`
+${crumb([['七、系統管理'],['後臺登入']])}
+${head('後臺登入','限本館網段才能登入。被擋下時要告訴操作者原因，不要只顯示錯誤代碼。')}
+<div class="card"><div class="bd">
+<div class="note i">右邊是登入畫面本身。按「進入後臺」回到一般頁面。</div>
+<div class="f w mt16">
+ <label>限制來源</label><div class="fv"><label class="sw on" onclick="this.classList.toggle('on')"><i></i>只允許本館網段</label>
+  <input class="inp mt8" value="10.1.0.0/16, 163.26.0.0/16"></div>
+ <label>被擋下時的提示</label><div class="fv"><textarea class="inp" style="min-height:62px">這個後臺只能在館內網路使用。如果你在館外，請先連上本館 VPN，或洽資訊室分機 2105。</textarea>
+  <div class="hint">依據：10/30 審查意見 #26。寫清楚怎麼辦，不要只說「拒絕存取」。</div></div>
+ <label>密碼規則</label><div class="fv"><div class="row">至少 <input class="inp xs" value="12"> 碼，<input class="inp xs" value="90"> 天更換</div>
+  <label class="chk mt8"><input type="checkbox" checked>連續 5 次錯誤鎖定 15 分鐘</label>
+  <label class="chk"><input type="checkbox" checked>閒置 30 分鐘自動登出</label></div>
+</div></div></div>`;
+
+/* =====================================================================
+   11. 啟動
+   ===================================================================== */
+window.addEventListener('DOMContentLoaded',render);
+</script>
+<div id="login" style="display:none">
+ <div class="ov"></div>
+ <div class="bx">
+  <div style="display:flex;align-items:center;gap:9px;margin-bottom:16px">
+   <span style="width:30px;height:30px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700">臺史</span>
+   <b style="font-size:15px;color:var(--ink)">Web 導覽系統　後臺</b></div>
+  <h2>登入</h2><div class="sub">限本館網路使用</div>
+  <div class="f2"><label>帳號</label><input class="inp" value="chen"></div>
+  <div class="f2"><label>密碼</label><input class="inp" type="password" value="demo1234"></div>
+  <button class="b p" onclick="location.hash='home'">登入</button>
+  <div class="note w" style="margin-top:16px">這個後臺只能在館內網路使用。如果你在館外，請先連上本館 VPN，或洽資訊室分機 2105。</div>
+  <div class="sm muted" style="margin-top:12px;text-align:center"><a href="#home">略過登入，直接看後臺 →</a></div>
+ </div>
+</div>
+</body>
+</html>
