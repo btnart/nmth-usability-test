@@ -27,7 +27,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
-body{background:var(--bg);color:var(--text);font:14px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-font-smoothing:antialiased}
+body{background:var(--bg);color:var(--text);font:14px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-font-smoothing:antialiased;min-width:1180px}   /* 後臺是桌機介面：視窗太窄給水平捲軸，不要把版面擠爛 */
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;text-align:left}
 a{color:var(--brand);text-decoration:none}
@@ -153,7 +153,8 @@ table.t td.act{text-align:right;white-space:nowrap}
 
 /* 語言分頁 */
 .lang{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px}
-.lang button{display:flex;align-items:center;gap:6px;padding:8px 14px;font-size:13.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.lang{flex-wrap:nowrap}
+.lang button{display:flex;align-items:center;gap:6px;padding:8px 14px;font-size:13.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .lang button:hover{color:var(--text)}
 .lang button.on{color:var(--brand);font-weight:700;border-bottom-color:var(--brand)}
 .lang .dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
@@ -363,7 +364,7 @@ const TRACK_LANGS=[['中文','zh-TW','繁體中文'],['英文','en','English'],[
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mmss=s=>s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'—';
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast._);toast._=setTimeout(()=>t.style.display='none',2600);}
-const S={lang:'en',tab:{},sel:{},floor:'2F'};
+const S={lang:'zh',tab:{},sel:{},floor:'2F'};   /* 預設編輯語言＝繁中（館方日常用的語言）；切到外文分頁才出現並排對照 */
 
 /* 官網擷取的唯讀資訊塊：一定要有去處（到官網修改）與最後同步時間 */
 function feed(title,rowsHtml,note){
