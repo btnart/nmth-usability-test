@@ -19,6 +19,19 @@
 
 任務頁（`r2/index.html`）內所有 QR Code 與「打開導覽」按鈕，目標都是上表的主連結（`pure-jubilee-8hwd.here.now`），也就是目前最新版，沒有指向舊版原型。測試情境入口以網址參數進入，例如 `#nmth&go=ex:zj`（萬相天后展覽頁）、`#nmth&go=tour:perm:3`（常設展導覽第 3 則）、`#nmth&go=pt:806`（展品 806）。
 
+## 後臺原型（2026-12-03）
+
+| 項目 | 內容 |
+|---|---|
+| **連結** | https://tawny-glider-98j9.here.now/ |
+| 原始碼 | `admin/index.html`（單一檔案，沒有 build 步驟，直接編輯） |
+| 內容 | FigJam〈後臺功能架構（由前臺畫面反推）〉第二版的七組 29 頁＋後臺登入，一比一對照 |
+| 決策紀錄 | `docs/05-設計決策/後臺原型-rationale.md`（在 nmth-web-guide，不在這個 repo） |
+
+後臺頁內右側的「前臺預覽」是真的 iframe，不是示意圖：本機開發時讀 `../b/`，發布後讀上面第 2 輪測試版的主連結，並帶 `?lang=` 跟著後臺目前編輯的語言走。**所以前臺主連結改版或失效，後臺原型的預覽也會跟著變。**
+
+各頁用網址的 `#` 直接進入，例如 `#guide`（導覽內容編輯）、`#pins`（導覽點位）、`#sign`（手語影片）、`#login`（後臺登入）。
+
 ## 第 1 輪測試版（歷史版本）
 
 - B 版 Claude Artifact：https://claude.ai/artifact/CvwNtrgjMRfrF7Ri79VQ71#nmth（連結是否可開，取決於分享權限）
