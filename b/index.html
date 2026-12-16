@@ -178,13 +178,18 @@ button.mapbar{padding:0 16px}
 .ppprog .tt{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);font-family:Roboto,'Noto Sans TC',sans-serif}
 .pplay .rtsw{flex:0 0 auto;margin:10px 16px 0}
 .pincard{filter:none;box-shadow:0 -6px 24px rgba(15,25,30,.18),0 -1px 4px rgba(15,25,30,.08)}   /* 2026-11-19 留言：點位卡要看得出是浮在地圖上的底部面板 */
-.mfac{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:15px;background:#fff;border:1.5px solid var(--teal7);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:1}
-.mfac::before{content:'';position:absolute;inset:-7px} .mfac.on{background:var(--teal7);transform:translate(-50%,-50%) scale(1.15);z-index:3}
+.mfac{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:15px;background:#fff;border:1.5px solid var(--teal7);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:0}
+.mfac::before{content:'';position:absolute;inset:-7px} .mfac.on{background:var(--teal7);transform:translate(-50%,-50%) scale(1.15);z-index:0}
 .mfac .mflab{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;white-space:nowrap;font-size:10px;line-height:1.4;font-weight:500;color:var(--ink);background:rgba(255,255,255,.92);padding:1px 6px;border-radius:7px;box-shadow:0 1px 3px rgba(0,0,0,.15);pointer-events:none}   /* 全區地圖：點位下方標名稱（照 A 版） */
 .mfac .mflab.f1{font-size:12px;font-weight:700;padding:2px 8px;border-radius:9px;background:var(--teal7);color:#fff}   /* 第 1 輪測試修正：1F 出口／入口文字標籤 */
 .mfac .mflab.f1.ev{background:var(--gold);color:var(--ink)}
 /* 2026-11-11 留言：廁所點位跟其他設施同尺寸（30px），取消第 1 輪測試時的放大 */
-.mfac.hl{z-index:2}
+.scr.mdrawer{left:auto;right:0;width:calc(100% - 56px);max-width:360px;box-shadow:-12px 0 32px rgba(15,25,30,.22)}
+.mscrim{position:absolute;inset:0;z-index:39;background:rgba(15,25,30,.48)}   /* 2026-12-16 review：側邊抽屜的遮罩 */
+.tabs2.mytabs{background:none;box-shadow:inset 0 -1px 0 var(--line);border-radius:0;overflow:visible;justify-content:flex-start;gap:20px;height:52px;margin:0 24px;overflow-x:auto;scrollbar-width:none} .tabs2.mytabs::-webkit-scrollbar{display:none} .tabs2.mytabs button{flex:0 0 auto;padding:0 2px;white-space:nowrap;font-size:16px;font-weight:500;color:var(--text)} .tabs2.mytabs button.on{font-weight:700;color:var(--teal7)} .tabs2.mytabs button.on::after{height:3px;border-radius:2px}   /* 2026-12-16 review：原本套到分頁的預設樣式（白色圓角浮卡＋陰影、貼齊螢幕兩側），改成跟展覽內頁、播放器同一套底線分頁 */
+.mfac.hl{z-index:0}
+.mpin,.mclu{z-index:1}   /* 2026-12-16 review：設施（廁所、電梯、樓梯、出入口…，含選中與「找廁所」時的亮顯）一律壓在展品／路線點位底下——設施 z-index 0、點位最低 1；選中／導覽中／第一件的點位維持原本的 2、3 */
+.mfac.dim{width:22px;height:22px;border-width:1.5px;border-color:rgba(46,92,110,.4);background:rgba(255,255,255,.86);box-shadow:none;filter:none;z-index:0} .mfac.dim .ico{width:13px;height:13px}   /* 2026-12-16 第 2 輪測試修正（項目 5）：沒在找設施時，廁所／電梯／樓梯用淡色小點常駐——看得到「有」，但不跟導覽點位搶注意力 */
 .fachint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;border-radius:24px;background:var(--ink);color:#fff;font-size:13px;white-space:nowrap;box-shadow:0 8px 24px rgba(15,25,30,.3)}
 .fachint span{display:inline-flex;align-items:center;gap:6px} .fachint button{min-height:36px;padding:0 14px;border-radius:18px;background:#fff;color:var(--teal7);font-size:13px;font-weight:700}
 .withmini .fachint{bottom:108px}
@@ -203,8 +208,10 @@ button.mapbar{padding:0 16px}
 .facsep{flex:0 0 1px;align-self:center;height:20px;background:rgba(46,92,110,.25)}   /* 2026-11-20：多了「只看語音導覽」，放不下時可以左右滑 */
 .maptop .facbar{left:0;right:0;top:72px} .maptop .maphead{height:132px}
 .floorsel{position:absolute;left:20px;right:auto;top:var(--railc,50%);transition:top var(--pan-dur) var(--pan-ez);transform:translateY(-50%);z-index:9}   /* 2026-11-11 留言：放在地圖可見範圍的垂直中間（mapMount 依標頭與底部面板重算） */
-.flrail{display:flex;flex-direction:column;gap:4px;width:56px;padding:4px;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border:1px solid rgba(255,255,255,.7);border-radius:28px;box-shadow:0 8px 22px rgba(0,0,0,.12)}   /* 2026-11-11 留言：底改成半透明毛玻璃 */
-.flrail>button,.flrail>span.on{height:46px;border-radius:23px;display:grid;place-items:center;font-size:14px;font-weight:500;color:var(--text)}
+.flrail{display:flex;flex-direction:column;gap:4px;width:64px;padding:4px;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border:1px solid rgba(255,255,255,.7);border-radius:28px;box-shadow:0 8px 22px rgba(0,0,0,.12)}   /* 2026-11-11 留言：底改成半透明毛玻璃 */
+.flrail>button,.flrail>span.on{height:50px;border-radius:25px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:14px;font-weight:500;line-height:1.15;color:var(--text)}
+.flrail>button>i{font-style:normal;font-size:10px;font-weight:500;color:var(--text2);white-space:nowrap}   /* 2026-12-16 第 2 輪測試修正（項目 6）：樓層按鈕多一行性質標籤（特展／常設展／大廳／園區）——受測者說「如有各樓層性質的文字顯示是否會加快尋找速度」 */
+.flrail>.on>i{color:var(--teal5)}
 .flrail>button:nth-last-child(1):not(:nth-child(-n+4)){font-size:13px}
 .flrail>.on{background:#fff;color:var(--teal7);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .flrail>.no3{height:18px;display:grid;place-items:center;font-size:11px;color:#B5B5B5;text-decoration:line-through}   /* 2026-11-11 留言：樓層照 A 版直排在地圖左側 */   /* 2026-11-11 留言：全館地圖的設施 tab 跟首頁精簡列的 tab 同位置（標頭 72px 下方、左 20px） */
@@ -498,11 +505,12 @@ li.l3{margin-left:26px} .prow.l1 b{font-weight:700!important;font-size:15px!impo
 .plaque.play>*:nth-child(1){animation-delay:.25s} .plaque.play>*:nth-child(2){animation-delay:.5s} .plaque.play>*:nth-child(3){animation-delay:.8s}
 @keyframes plq{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 /* 首頁精簡列 */
-.hbar{position:absolute;left:0;right:0;top:0;z-index:8;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.08);
-  transform:translateY(-100%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.hbar{position:absolute;left:0;right:0;top:0;z-index:8;background:rgba(46,92,110,.96);backdrop-filter:blur(8px);box-shadow:0 2px 12px rgba(26,23,15,.22);
+  transform:translateY(-100%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}   /* 2026-12-16 第 2 輪測試修正（項目 1、3）：捲動後的精簡列從近白色（跟底下內容同色、整條看不出來）改成品牌深青，換一個明顯的色塊；無障礙專區與主題路線的跳轉 chip 都在這一列 */
 .hbar.on{transform:none}
-.hchip{flex:0 0 auto;min-height:32px;padding:6px 14px;border-radius:16px;background:var(--cream);font-size:13px;color:var(--text)}
-.hchip.cur{background:var(--teal7);color:#fff;font-weight:500}
+.hbar .langbtn{background:rgba(255,255,255,.18);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.5) inset}   /* 深底上的語言鈕比照 .scanpill.dk */
+.hchip{flex:0 0 auto;min-height:32px;padding:6px 14px;border-radius:16px;background:rgba(255,255,255,.16);box-shadow:0 0 0 1px rgba(255,255,255,.42) inset;font-size:13px;color:#fff}
+.hchip.cur{background:#fff;box-shadow:none;color:var(--teal7);font-weight:700}
 /* 轉場 */
 .ghost{position:absolute;inset:0;pointer-events:none}
 .ghost.g-push{z-index:0;animation:gUnder .34s cubic-bezier(.2,.8,.2,1) forwards}
@@ -1328,6 +1336,7 @@ function scrHome(){
       <div style="display:flex;gap:14px;align-items:center">
         <!-- 第 1 輪測試修正：首頁右上角放明顯的語言切換入口 -->
         <button class="langbtn" onclick="S.sheet='lang';render()" aria-label="${LANG_LBL[S.lang]}" style="min-height:36px;padding:0 10px 0 8px;font-size:12px;gap:4px;white-space:nowrap">${MI(GLOBE,16,'#2E5C6E')}${LANG_SHORT[S.lang]}</button>   <!-- 第 1 輪測試修正（T1）：首頁右上空間窄，只寫「語言」＋地球圖示（單語）；完整「語言：繁體中文」放在無障礙標籤 -->
+        <button class="langbtn" onclick="S.sheet='display';render()" aria-label="字級與高對比，目前${({s:'小字級',l:'大字級'}[S.fs]||'標準字級')}${S.hc?'・高對比':''}" style="min-height:36px;padding:0 10px 0 8px;font-size:12px;gap:4px;white-space:nowrap">${MI(FSIZE,16,'#2E5C6E')}${L('字級')}</button>   <!-- 2026-12-16 第 2 輪測試修正（項目 4）：字級與高對比原本只在「選單 → 設定」裡，4 位中高齡受測者反映字小、卻沒人打開過它；跟語言放同一排，讀不清楚的人在第一個畫面就看得到 -->
         <button onclick="openMenu()" aria-label="主選單">${img('ic-menu.svg',24,24)}</button>
       </div>
     </div>
@@ -1393,11 +1402,12 @@ function scrHome(){
 function homeBar(){   /* 第 1 輪測試修正：本日活動各語系都有，精簡列也都列出 */
   const secs=[['secEv',S.lang==='en'?'Today':'本日活動'],['secEx',L('現正展出')],['secRt',L('主題路線')],...(signOnlyEx().length?[['secA11y','無障礙專區']]:[]),['secMap',L('展區地圖')],['secFaq',L('常見問題')]];
   return `<div class="hbar" id="hbar" aria-hidden="true">
-    <div style="display:flex;align-items:center;gap:12px;padding:24px 20px 16px">${logo}   <!-- 2026-11-11 留言：精簡列標題列跟其他頁 navbar 同高（72px）、同位置 -->
-      <b style="flex:1;font-weight:700;font-size:18px;line-height:1.3;color:var(--ink)">臺史博手機導覽</b>
+    <div style="display:flex;align-items:center;gap:12px;padding:24px 20px 16px"><span style="filter:brightness(0) invert(1)">${logo}</span>   <!-- 2026-11-11 留言：精簡列標題列跟其他頁 navbar 同高（72px）、同位置 -->   <!-- 2026-12-16：深底精簡列，logo 比照 topBar 深色版反白 -->
+      <b style="flex:1;font-weight:700;font-size:18px;line-height:1.3;color:#fff">臺史博手機導覽</b>
       <div style="display:flex;gap:14px;align-items:center">
-        <button class="langbtn" onclick="S.sheet='lang';render()" aria-label="${LANG_LBL[S.lang]}" tabindex="-1" style="width:36px;min-height:36px;padding:0;justify-content:center">${MI(GLOBE,18,'#2E5C6E')}</button>   <!-- 2026-11-12 留言：捲動後語言鈕留在精簡列，只留地球圖示；完整語言名稱放在無障礙標籤 -->
-        <button onclick="openMenu()" aria-label="主選單" tabindex="-1">${img('ic-menu.svg',24,24)}</button></div></div>
+        <button class="langbtn" onclick="S.sheet='lang';render()" aria-label="${LANG_LBL[S.lang]}" tabindex="-1" style="width:36px;min-height:36px;padding:0;justify-content:center">${MI(GLOBE,18,'#fff')}</button>   <!-- 2026-11-12 留言：捲動後語言鈕留在精簡列，只留地球圖示；完整語言名稱放在無障礙標籤 -->
+        <button class="langbtn" onclick="S.sheet='display';render()" aria-label="字級與高對比，目前${({s:'小字級',l:'大字級'}[S.fs]||'標準字級')}${S.hc?'・高對比':''}" tabindex="-1" style="width:36px;min-height:36px;padding:0;justify-content:center">${MI(FSIZE,18,'#fff')}</button>   <!-- 2026-12-16 第 2 輪測試修正（項目 4）：捲動後字級鈕也留在精簡列，跟語言鈕並排 -->
+        <button onclick="openMenu()" aria-label="主選單" tabindex="-1">${img('ic-menu-white.svg',24,24)}</button></div></div>
     <div class="hs" style="gap:8px;padding:0 20px 16px">${secs.map(([id,t])=>`<button class="hchip" data-sec="${id}" tabindex="-1" onclick="jumpSec('${id}')">${t}</button>`).join('')}</div></div>`;
 }
 function jumpSec(id){ const sc=document.getElementById('sc'), el=document.getElementById(id); if(!sc||!el) return;
@@ -1432,6 +1442,7 @@ function homeScroll(){
   if(S._hbarOn){ bar.style.transition='none'; f(); bar.offsetHeight; bar.style.transition=''; } else f();   /* 2026-11-11 留言：開選單／面板重畫時，精簡列原本就在畫面上就直接出現，不再重新滑下來 */
 }
 function openMenu(){ S.sheet='menu'; render(); }
+const FSIZE='M9 4v3h5v12h3V7h5V4H9zm-6 8h3v7h3v-7h3V9H3v3z';   /* 2026-12-16 第 2 輪測試修正（項目 4）：字級圖示（大 A 小 a），比照 Material format_size */
 const GLOBE='M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z';
 /* 漢堡選單（2026-11-11 留言改版）：照「點了會發生什麼」分區，每一區只有一種行為
    設定＝底部面板就地調整，關掉回選單（2026-11-17 拿掉「逛展」區；2026-11-21 拿掉「服務與協助」區） */
@@ -1456,7 +1467,7 @@ function menuOverlay(){
       ${on?img('dot-gold-8.svg',8,8):''}<span style="flex:1;font-weight:${on?700:500};font-size:17px;color:var(--ink)">${t}</span>${img('ic-arrow-right-dark2.svg',16,16)}</button>`; };
   const setRow=([t,st,fn])=>`<button onclick="${fn}" style="display:flex;align-items:center;gap:10px;min-height:52px;width:100%;text-align:left;border-top:1px solid var(--line)">
       <span style="flex:1;font-weight:500;font-size:17px;color:var(--ink)">${t}</span><span style="font-size:13px;color:var(--teal7);background:var(--tealL);border-radius:12px;padding:3px 10px">${st}</span></button>`;
-  return `<div class="scr menuov" style="z-index:40;overflow-y:auto">
+  return `<div class="mscrim" onclick="S.sheet=null;render()" aria-hidden="true"></div><div class="scr menuov mdrawer" role="dialog" aria-modal="true" aria-label="主選單" style="z-index:40;overflow-y:auto">   <!-- 2026-12-16 review：選單不滿版，左邊留一條看得到底下的頁面，加黑色半透明遮罩，點遮罩關閉 -->
     <div style="display:flex;align-items:center;gap:12px;padding:24px 20px 16px">   <!-- 2026-11-11 留言：選單標頭跟首頁 navbar 同高（72px）、logo／標題／關閉鈕同位置同字級 -->
       ${logo}<p style="flex:1;min-width:0;font-weight:700;font-size:18px;line-height:1.3;color:var(--ink)">臺史博手機導覽</p>
       <button onclick="S.sheet=null;render()" aria-label="關閉選單" style="display:grid;place-items:center;margin:-10px;padding:10px">${img('ic-close.svg',24,24)}</button></div>
@@ -1834,7 +1845,7 @@ function scrEx(){
   </div>${exHeader(e,true)}${onLine?'':`<div class="excta${S.player?' wm':''}" id="exCtaFix" aria-hidden="true" inert>${cta}</div>`}${miniDock()}</div>`;
 }
 /* ---------- 主題路線 ---------- */
-function openRoute(k){ S.plan={k, n:ROUTES[k].list.length, rt:true}; S.sheet='plan'; render(); }   /* 2026-11-17：主題路線跟展覽卡片做出區隔——先問打算花多少時間，再排出站點 */
+function openRoute(k){ const L=ROUTES[k].list.length; S.plan={k, n:Math.max(1,1+Math.round((L-1)*.8)), rt:true}; S.sheet='plan'; render(); }   /* 2026-12-16 第 2 輪測試修正（項目 3）：滑桿預設不要拉滿——原本開在最大值，知軌上看不出還能拉，沒動它的人就拿到「全部走完」。改成軌道約 80% 的位置，旋鈕離得開端點、「・全部走完」那行也不會出現 */   /* 2026-11-17：主題路線跟展覽卡片做出區隔——先問打算花多少時間，再排出站點 */
 function openRouteDirect(k){ S.route=k; openMap('2F','perm',k); }   /* 2026-11-18：路線介紹頁已移除，直接開這條路線的地圖導覽 */
 /* 2026-11-20 留言：主題路線的「完成路線／路線完成！繼續探索」拿掉——最後一站跟展覽一樣，下一則停用、播完就停 */
 /* ---------- 播放器 ---------- */
@@ -2484,9 +2495,9 @@ function facLayer(f){ if(S.herePick||S.way) return '';   /* 標位置時先收�
   /* 2026-11-18：廁所／電梯／樓梯平常不標在地圖上，點了上方的「找設施」才出現，而且一次只出現一種
      2026-11-18（二）：帶我去整段都不由這裡畫設施——選起點／目的地時由 wayLayer 畫（原本兩層各畫一次，地圖上每個設施都重複出現），看路線時只留 A／B 與路線 */
   return (PLACES[f]||[]).map(([t,n,x,y],i)=>{ if(f==='4F'&&/特展室入口$/.test(n)&&S.facFind!=='gate') return '';   /* 找出入口時，特展入口標記會收起，改顯示門圖示 */   /* 第 1 輪測試修正（T8）：4F 特展室入口改用可點的特展入口標記，不再重複放門圖示 */
-  const hl=facHas(S.facFind,t); if(FAC_TYPES[t]&&!hl) return '';
+  const hl=facHas(S.facFind,t), dim=!!FAC_TYPES[t]&&!hl;   /* 2026-12-16 第 2 輪測試修正（項目 5）：廁所／電梯／樓梯原本整個不畫，有人因此答「地圖上沒有標出廁所」；平常改成淡色常駐，按「找廁所」時仍只留廁所（.facmode 的 CSS 把淡色那些收起來） */
   const [sx,sy]=toScr(x,y), k=`p:${f}:${i}`, on=S.mapSel===k;   /* 每個設施都可以點，點了出現帶我去；第 1 輪測試修正：不再有隱藏設施的開關 */
-  return `<button class="mfac${on?' on':''}${t==='wc'?' wc':''}${hl?' hl':''}" data-mx="${x}" data-my="${y}" style="left:${sx}px;top:${sy}px" aria-label="${n}" aria-pressed="${on}" onclick="event.stopPropagation();S.mapSel=S.mapSel==='${k}'?null:'${k}';render()">${MI(PL_IC[t],16,on?'#fff':'#2E5C6E')}${f==='site'?`<span class="mflab">${n.replace(/（.*）/,'')}</span>`:f==='1F'&&FL1_LAB[t]!=null?`<span class="mflab f1${t==='info'?' ev':''}">${FL1_LAB[t]||n}</span>`:''}</button>`; }).join('')
+  return `<button class="mfac${on?' on':''}${t==='wc'?' wc':''}${hl?' hl':''}${dim?' dim':''}" data-mx="${x}" data-my="${y}" style="left:${sx}px;top:${sy}px" aria-label="${n}" aria-pressed="${on}" onclick="event.stopPropagation();S.mapSel=S.mapSel==='${k}'?null:'${k}';render()">${MI(PL_IC[t],16,on?'#fff':dim?'#6E95A4':'#2E5C6E')}${f==='site'&&!dim?`<span class="mflab">${n.replace(/（.*）/,'')}</span>`:f==='1F'&&FL1_LAB[t]!=null?`<span class="mflab f1${t==='info'?' ev':''}">${FL1_LAB[t]||n}</span>`:''}</button>`; }).join('')
   + (f==='site'?leadLab((x,y,c,inner,ex)=>`<div class="${c}" data-mx="${x}" data-my="${y}" style="left:${toScr(x,y)[0]}px;top:${toScr(x,y)[1]}px" ${ex}>${inner}</div>`,520,800,'up','exlead','展示教育大樓','1F・2F・4F',`role="button" tabindex="0" aria-label="展示教育大樓，進入樓層地圖" onclick="event.stopPropagation();S.floor='1F';S.mapSel=null;render()"`):''); }   /* 2026-11-25 留言：全區大樓也統一成拉線標籤 */   /* 全區地圖上的大樓：點了進 1F，再用樓層選單換層 */
 /* 設施預覽卡：名稱、樓層、帶我去 */
 function placeCard(k){ const [,f,i]=k.split(':'), [t,n,,,tx]=PLACES[f][+i];
@@ -2500,7 +2511,7 @@ function placeCard(k){ const [,f,i]=k.split(':'), [t,n,,,tx]=PLACES[f][+i];
 /* 2026-11-19 留言：找設施只在地圖上標點位、不出清單面板；地圖平順縮放到這層同類設施全部看得到 */
 /* 2026-11-25 第二輪模擬測試：2F／4F 按「找出入口」只看到展廳的門，民眾會以為那就是出口——底部固定告訴他場館出口在 1F，一鍵帶過去 */
 function gateCard(f){ if(S.facFind!=='gate'||!['2F','4F'].includes(f)) return ''; const i=PLACES['1F'].findIndex(p=>p[0]==='exit');   /* 2026-11-25 留言：不用底部面板（像找出入口的結果，反而讓地圖上這層的出入口被忽略），改成下方一條提示 banner */
-  return `<div class="gatebar" role="note" aria-label="要找場館出口嗎？場館出口・6 號門在 1F"><span class="gi">${MI(PL_IC.exit,20,'#2E5C6E')}</span><span class="gt"><b>要找場館出口嗎？</b><small>場館出口・6 號門在 1F</small></span><button class="tealbtn" onclick="${S.exOnly||S.mapOnly?`startNav('p:1F:${i}')`:'gateGo()'}">帶我去</button></div>`; }   /* 2026-11-25 留言：展覽內的地圖直接進帶我去（起點帶展室入口）；全館地圖先切到 1F 指出出口位置 */
+  return `<div class="gatebar" role="note" aria-label="不逛了，我要離開場館：場館出口・6 號門在 1F"><span class="gi">${MI(PL_IC.exit,20,'#2E5C6E')}</span><span class="gt"><b>${L('不逛了，我要離開場館')}</b><small>場館出口・6 號門在 1F</small></span><button class="tealbtn" onclick="${S.exOnly||S.mapOnly?`startNav('p:1F:${i}')`:'gateGo()'}">帶我去</button></div>`; }   /* 2026-11-25 留言：展覽內的地圖直接進帶我去（起點帶展室入口）；全館地圖先切到 1F 指出出口位置 */
 /* 2026-11-25 留言：banner 的「帶我去」不直接進帶我去，先切到 1F、選中場館出口並對焦到那個點位（下方出現它的資訊卡，再按「帶我去這裡」） */
 function gateGo(){ const i=PLACES['1F'].findIndex(p=>p[0]==='exit'), p=PLACES['1F'][i];
   S._gateEx=S.exOnly||S.fxPick||S._gateEx||null; S.exOnly=null; S.mapOnly=null; S.ftPrev=['1F','2F','4F'].indexOf(S.floor); S.floor='1F'; S.mapSel='p:1F:'+i;   /* 離開展覽專屬地圖（不然標題會變成 1F 的別檔展覽），但記住從哪一檔來，帶我去時起點照樣帶那間展室入口 */ S.nav=null; S.navFl=null; S.fx=null; S.fxPick=null; S.mv=S.mv||{}; S.mv['1F']=fitV(mapOf('1F').fit); S._flIn=true; render();
@@ -2514,7 +2525,7 @@ function facFit(){ const w=document.querySelector('#app > .scr .mapwrap'), t=S.f
   const fb=document.querySelector('#app > .scr .facbar'), wr=w.getBoundingClientRect(), top=fb?fb.getBoundingClientRect().bottom-wr.top+24:104, gb=document.querySelector('#app > .scr .gatebar'), H=gb?Math.min(mapVisH(w),gb.getBoundingClientRect().top-wr.top-8):mapVisH(w), W=w.clientWidth;   /* 場館出口 banner 擋住的範圍不算可見區 */
   const x0=Math.min(...pts.map(p=>p[2]))-60, x1=Math.max(...pts.map(p=>p[2]))+60, y0=Math.min(...pts.map(p=>p[3]))-60, y1=Math.max(...pts.map(p=>p[3]))+60;
   const k=f+'|'+S.mapOnly+'|'+S.exOnly; if(!S._facPrev||S._facPrev.k!==k) S._facPrev={k, v:{...mapView()}};   /* 記住原本的視角，取消找設施時回去 */
-  const rr=document.querySelector('#app > .scr .flrail'), rl=rr&&rr.offsetParent?Math.max(0,rr.getBoundingClientRect().right-wr.left+8):(fvOn()?84:0);   /* 2026-11-25：樓層列一直在左側——不論哪種檢視都讓出它的寬度，最左邊的設施（例：2F／4F 出入口）不被壓住 */   /* 2026-11-25：整層檢視左邊讓出樓層按鈕，點位不被壓住（1F 的 6 號門出口原本被擋） */ const ah=Math.max(120,H-top-24), base=fitV(mapOf(f).fit).s, sc=Math.min((W-48-rl-(f==="1F"?90:0))/(x1-x0), ah/(y1-y0), Math.max(base*1.2, S._facPrev.v.s));   /* 只有一兩處時不放太大，還看得出在館內哪裡 */
+  const rr=document.querySelector('#app > .scr .flrail'), rl=rr&&rr.offsetParent?Math.max(0,rr.getBoundingClientRect().right-wr.left+8):(fvOn()?92:0);   /* 2026-12-16：樓層列加了性質標籤、寬度 56→64，沒掛載時的預設讓位一起加寬 */   /* 2026-11-25：樓層列一直在左側——不論哪種檢視都讓出它的寬度，最左邊的設施（例：2F／4F 出入口）不被壓住 */   /* 2026-11-25：整層檢視左邊讓出樓層按鈕，點位不被壓住（1F 的 6 號門出口原本被擋） */ const ah=Math.max(120,H-top-24), base=fitV(mapOf(f).fit).s, sc=Math.min((W-48-rl-(f==="1F"?90:0))/(x1-x0), ah/(y1-y0), Math.max(base*1.2, S._facPrev.v.s));   /* 只有一兩處時不放太大，還看得出在館內哪裡 */
   animView({s:sc, x:(W+rl)/2-(x0+x1)/2*sc, y:top+ah/2-(y0+y1)/2*sc}); }
 /* 2026-11-19 留言：只顯示設施時，底部提示現在只看得到哪一種設施，按「返回導覽」回到原本的點位 */
 function facHint(){ const [tn,td]=FAC_TYPES[S.facFind];
@@ -2593,7 +2604,7 @@ function fxFocus(){ const w=document.querySelector('#app > .scr .mapwrap'); if(!
   if(S.floor!=='4F'){ if(S._fxAnim&&fvOn()&&MAPS[S.floor]){ S._fxAnim=false; animView(fitV(mapOf(S.floor).fit)); } S._fxAnim=false; return; } const v=mapView(), W=w.clientWidth, H=mapVisH(w), top=fvOn()&&S.mapAll?120:104;
   const ar=(S.fx&&ROOMS4[S.fx]?[S.fx]:Object.keys(ROOMS4)).flatMap(k=>ROOMS4[k].area.split(' ').map(q=>q.split(',').map(Number)).concat(exPins(k).filter(id=>PINS['4F'][id]).flatMap(id=>{ const [x,y]=PINS['4F'][id]; return [[x-70,y-70],[x+70,y+70]]; })));   /* 範圍含走廊延伸展區的點位 */   /* 全部＝兩間特展室合起來的範圍 */
   let x0,y0,x1,y1; { const p=ar; x0=Math.min(...p.map(q=>q[0])); x1=Math.max(...p.map(q=>q[0])); y0=Math.min(...p.map(q=>q[1])); y1=Math.max(...p.map(q=>q[1])); }
-  const rl=fvOn()&&!S.fx?84:0, rr=0, ah=Math.max(120,H-top), sc=Math.min((S.fx?W-152:W-40-rl-rr)/(x1-x0), ah*.8/(y1-y0)), to={s:sc, x:(W+rl-rr)/2-(x0+x1)/2*sc, y:top+ah/2-(y0+y1)/2*sc};   /* 2026-11-19：整層檢視左邊讓出樓層按鈕的寬度，入口標籤不被壓到 */
+  const rl=fvOn()&&!S.fx?92:0, rr=0, ah=Math.max(120,H-top), sc=Math.min((S.fx?W-152:W-40-rl-rr)/(x1-x0), ah*.8/(y1-y0)), to={s:sc, x:(W+rl-rr)/2-(x0+x1)/2*sc, y:top+ah/2-(y0+y1)/2*sc};   /* 2026-11-19：整層檢視左邊讓出樓層按鈕的寬度，入口標籤不被壓到 */
   if(S._fxAnim&&!REDUCED){ S._fxAnim=false; return animView(to); } S._fxAnim=false; Object.assign(v,to); placePins(); }
 /* 2026-11-12 留言：4F 切換展覽分頁時，地圖平順移動＋縮放到另一間特展室（0.45 秒），不是瞬間跳過去 */
 function animView(to){ const v=mapView(), from={...v}, t0=performance.now(), D=PAN_MS, ez=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2; let done=false;
@@ -2811,7 +2822,8 @@ function facDeclutter(){ const root=document.querySelector('#app > .scr .mpins')
   /* 2026-11-24 留言：點位上方的提示（第一件展品／下一站…）撞到特展入口標籤時，改放到點位下方，不被入口標籤蓋住 */
   const ents=[...root.querySelectorAll('.exent,.wroom')].map(e=>e.getBoundingClientRect()), hit0=(a,b)=>!(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top);
   root.querySelectorAll('.mpin > i').forEach(t=>{ t.parentNode.classList.remove('tipdn'); if(ents.some(b=>hit0(t.getBoundingClientRect(),b))) t.parentNode.classList.add('tipdn'); });
-  const fac=[...root.querySelectorAll('.mfac')]; fac.forEach(e=>{ e.style.marginLeft=''; e.style.marginTop=''; });
+  const facAll=[...root.querySelectorAll('.mfac')]; facAll.forEach(e=>{ e.style.marginLeft=''; e.style.marginTop=''; });
+  const fac=facAll.filter(e=>!e.classList.contains('dim'));   /* 2026-12-16 第 2 輪測試修正（項目 5）：淡色常駐的設施不參與閃避——它本來就畫在導覽點位底下，為了不重疊而挪開，反而把 2F 廁所推到展廳框線外（正是受測者說的「廁所在展場外」） */
   const box=e=>e.getBoundingClientRect(), hit=(a,b)=>!(a.right<=b.left+2||b.right<=a.left+2||a.bottom<=b.top+2||b.bottom<=a.top+2);
   const fixed=[...root.querySelectorAll('.mpin:not(.inclu),.mclu,.wsel,.mchip.exlab,.mchip.elev,.exent,.wroom')].map(box);
   fac.forEach(e=>{ const r=box(e);
@@ -2888,7 +2900,7 @@ function startNav(id){ const f=S.floor, pl=id&&id.startsWith('p:')?PLACES[id.spl
   /* 2026-11-25 第二輪模擬測試：從特展地圖進帶我去，起點預設這檔特展的展室入口（4F 地圖小、房間沒寫展名，民眾不確定自己點對沒有）；要改可按「更改」 */
   const exK=S.exOnly||S.fxPick||S._gateEx; S._gateEx=null;   /* 只在明確進到這檔展覽（展覽地圖、找展覽選了它）時才帶；一般 4F 地圖底部預設的展覽不算 */ if(!a&&exK&&ROOMS4[exK]){ const i=PLACES['4F'].findIndex(p=>p[1]===ROOMS4[exK].name+'入口'), p=PLACES['4F'][i];
     if(p&&!(b&&(b.key==='p:4F:'+i||(b.key==='entry'&&f==='4F')))) a={fl:'4F',x:p[2],y:p[3],name:`4F ${p[1]}`,ex:EXHIBITIONS[exK].n.split('：')[0],key:'p:4F:'+i}; }
-  S.wayPins=false; S.way={step:a&&b?'route':a?'b':'a', a, b, bPre:!!b, from:f, mapOnly:S.mapOnly}; if(a&&b){ wayDoorFix(S.way); if(a.fl!==f){ S.ftPrev=['1F','2F','4F'].indexOf(f); S.floor=a.fl; } } S.arrived=null; S.facFind=null;   /* 第 1 輪測試修正：已有起點就直接選目的地 */ S.mapSel=null; S.nav=null; S.navPending=null; S.herePick=false;
+  S.wayPins=false; S.way={step:a&&b?'route':a?'b':'a', a, b, bPre:!!b, from:f, mapOnly:S.mapOnly, fac:S.facFind};   /* 2026-12-16 第 2 輪測試修正（項目 2）：記住是從哪個「找設施」進帶我去的，關閉或走完要回得去 */ if(a&&b){ wayDoorFix(S.way); if(a.fl!==f){ S.ftPrev=['1F','2F','4F'].indexOf(f); S.floor=a.fl; } } S.arrived=null; S.facFind=null;   /* 第 1 輪測試修正：已有起點就直接選目的地 */ S.mapSel=null; S.nav=null; S.navPending=null; S.herePick=false;
   wayFit(); render(); }
 function wayFit(){ const w=S.way, f=S.floor; S.mv=S.mv||{}; S.mv[f]=fitV(mapOf(f).fit);
   if(w&&w.step==='route'){ const to=wayRouteView(f); if(to) Object.assign(S.mv[f],to); } }
@@ -2924,11 +2936,14 @@ function wayNext(){ const w=S.way; if(w.step==='b'&&!w.a){ w.step='a'; S.mv[S.fl
   if(w.step==='a'&&!(w.bPre&&w.b)){ w.step='b'; if(w.b) wayGo(w.b.fl); } else if(w.step!=='route'){   /* 2026-11-11 留言：從活動、展品等頁進來時目的地已經帶好，選完起點直接看路線；要改目的地按 B 列的「更改」 */ w.step='route'; wayDoorFix(w); wayGo(w.a.fl); wayFit(); render(); return wayZoomRoute(); } render(); }
 function wayBack(){ const w=S.way; if(w.step==='route') wayDoorUndo(w); if(w.step==='route'&&w.bPre){ w.step='a'; if(w.a) wayGo(w.a.fl); } else if(w.step==='route'){ w.step='b'; if(w.b) wayGo(w.b.fl); } else if(w.step==='b'){ w.step='a'; if(w.a) wayGo(w.a.fl); } else return wayClose(); S.mv[S.floor]=fitV(mapOf(S.floor).fit); render(); }
 function wayClose(){ const w=S.way; if(w&&w.ret) return back();   /* 2026-11-11 留言：從活動面板、離館指南按「帶我去」進來的，關掉就回上一頁（活動面板會重新打開） */
-  S.way=null; if(w) wayGo(w.from); S.mapSel=w&&w.mapOnly||null; render(); }
+  S.way=null; if(w) wayGo(w.from); S.mapSel=w&&w.mapOnly||null;
+  if(w&&w.fac){ S.facFind=w.fac; S.mapSel=null; S._facFit=true; }   /* 2026-12-16 第 2 輪測試修正（項目 2）：從「找出入口」進來的，關掉帶我去要退回出入口的地圖，不是一張沒有篩選的空地圖 */
+  render(); }
 /* 到了：目的地是展品就開始聽、是展區入口就接「第一件在哪」；設施就收起帶我去 */
 /* 到了就回這個展覽的一般地圖：不留我的位置、不接第一件引導、不自動開播，讓觀眾自己挑要聽哪一件 */
 function wayDone(){ const w=S.way, b=w.b; S.way=null; wayGo(b.fl); S.here=null; S.nav=null; S.arrived=null; S.mapSel=null;
   if(w.mapOnly||w.ret){ back(); return toast(`已到 ${b.name}`); }   /* 2026-11-11：按「我到了」一律關掉帶我去、回到進來前的那一頁（活動面板、離館指南、展品頁…）；從地圖上開的就回到地圖 */
+  if(w.fac){ S.facFind=w.fac; S._facFit=true; }   /* 2026-12-16 第 2 輪測試修正（項目 2）：走完也退回原本的找出入口畫面 */
   S.mv=S.mv||{}; S.mv[S.floor]=fitV(mapOf(S.floor).fit);
   /* 2026-12-03 留言：目的地是導覽點位／主題路線的站——到了就把那一站的面板重新展開，不用再點一次點位 */
   if(b.id&&PINS[b.fl]&&PINS[b.fl][b.id]){ S.mapSel=b.id; toast(`已到 ${b.name}`); render(); return ppFocus(b.id); }
@@ -3218,7 +3233,7 @@ function scrMap(){ if(fvOn()&&S.fx) S.fx=null;   /* 2026-11-19 留言：全館�
     <div class="maphead">${S.mapSheet&&!(S.mapStack&&S.mapStack.length)?`<h2 class="mstitle">${({'1F':'1F 大廳','2F':'2F 常設展廳','4F':'4F 特展室','site':'全區地圖'})[f]||f}</h2>`:S.mapAll&&!S.mapOnly?topBar(navTitle,true):`<div class="nav dark"><div class="l"><button onclick="back()" aria-label="${S.mapSheet&&!(S.mapStack&&S.mapStack.length)?'關閉地圖':'返回上一層'}">${S.mapSheet&&!(S.mapStack&&S.mapStack.length)?MI(MD.close,24,'#fff'):img('ic-back-white2.svg',24,24)}</button></div>
       <div class="c">${navTitle}</div><div class="r">${navIcons(true)}</div></div>`}</div>   <!-- 2026-11-20 留言：只有一層的地圖把樓層寫在標題下方（資訊，不像按鈕） -->   <!-- 全館地圖＝頂層頁：用跟首頁同位置的標頭 -->
     ${S.mapOnly?'':miniDock()}
-    ${S.exOnly&&!wy||rtFloors&&rtFloors.length<2?'':`<div class="floorsel"><div class="flrail" role="group" aria-label="切換樓層，目前 ${f==='site'?'全區':f}">${[['4F','特展室'],['2F','常設展廳'],['1F','大廳・服務台'],['site','園區・停車・交通']]   /* 2026-11-25 留言：帶我去時也留「全區」，起點／目的地可以選戶外 */.filter(([x])=>!rtFloors||rtFloors.includes(x)).map(([x,d])=>x==='3F'?`<span class="no3" role="note" title="${S.lang==='en'?'No 3F — 2F is double-height up to 4F':'沒有 3F：2F 挑高直通 4F'}" aria-label="${S.lang==='en'?'No 3F — 2F is double-height up to 4F':'沒有 3F：2F 挑高直通 4F'}">3F</span>`:`<button class="${x===f?'on':''}" ${x===f?'aria-current="true"':''} aria-label="${x==='site'?'全區':x}・${d}" onclick="flSwitch('${x}')">${x==='site'?'全區':x}</button>`).join('')}</div></div>`}   <!-- 2026-11-11 留言：樓層改成 A 版的做法，直排放在地圖左側；從展覽進來只看單一樓層時不顯示樓層列 -->
+    ${S.exOnly&&!wy||rtFloors&&rtFloors.length<2?'':`<div class="floorsel"><div class="flrail" role="group" aria-label="切換樓層，目前 ${f==='site'?'全區':f}">${[['4F','特展室','特展'],['2F','常設展廳','常設展'],['1F','大廳・服務台','大廳'],['site','園區・停車・交通','']]   /* 2026-12-16 第 2 輪測試修正（項目 6）：第三欄是樓層列上顯示的性質標籤；review：「全區」不放（字太寬，且「停車・交通」只講到一部分），只留 4F／2F／1F */   /* 2026-11-25 留言：帶我去時也留「全區」，起點／目的地可以選戶外 */.filter(([x])=>!rtFloors||rtFloors.includes(x)).map(([x,d,sh])=>x==='3F'?`<span class="no3" role="note" title="${S.lang==='en'?'No 3F — 2F is double-height up to 4F':'沒有 3F：2F 挑高直通 4F'}" aria-label="${S.lang==='en'?'No 3F — 2F is double-height up to 4F':'沒有 3F：2F 挑高直通 4F'}">3F</span>`:`<button class="${x===f?'on':''}" ${x===f?'aria-current="true"':''} aria-label="${x==='site'?'全區':x}・${d}" onclick="flSwitch('${x}')"><b${x==='site'?' style="font-size:12px"':''}>${x==='site'?'全區':x}</b>${sh?`<i>${sh}</i>`:''}</button>`).join('')}</div></div>`}   <!-- 2026-11-11 留言：樓層改成 A 版的做法，直排放在地圖左側；從展覽進來只看單一樓層時不顯示樓層列 -->
     ${sheet}</div>`;
 }
 /* 從展覽進來的地圖（S.exOnly）只看該展覽所在樓層：樓層鈕改成不能點的標示 */
@@ -3402,11 +3417,11 @@ function scrMyList(){
   const row=([id,f,sub])=>`<button class="grow item" onclick="play('${id}',{type:'ex',key:'perm'})" style="width:100%">
     <img src="${A(f)}" alt=""><span class="gt"><b>${it(id).n}</b><span class="gs">${sub}${noteOf(id)?'・有筆記':''}</span></span>
     <span class="gp" aria-hidden="true">${MI('M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z',20,'currentColor')}</span></button>`;
-  const tb=(k,t)=>`<button onclick="S.myTab='${k}';render()" aria-selected="${tab===k}" class="${tab===k?'on':''}">${t}</button>`;
+  const tb=(k,t)=>`<button role="tab" onclick="S.myTab='${k}';render()" aria-selected="${tab===k}" class="${tab===k?'on':''}">${t}</button>`;
   return `<div class="scr"><div class="scroll">
     <div class="nav"><div class="l"><button onclick="back()" aria-label="返回上一層">${img('ic-back-dark.svg',24,24)}</button></div>
       <div class="c" style="color:var(--text)">我的收藏、筆記與導覽歷程</div><div class="r"></div></div>
-    <div class="tabs2" role="tablist" style="padding:0 24px">${tb('fav','我的收藏')}${tb('note','我的筆記')}${tb('hist','導覽歷程')}</div>
+    <div class="tabs2 mytabs" role="tablist" aria-label="我的收藏、筆記與導覽歷程">${tb('fav','我的收藏')}${tb('note','我的筆記')}${tb('hist','導覽歷程')}</div>
     ${S.loggedIn?'':`<p style="display:flex;gap:6px;align-items:flex-start;padding:14px 24px 0;font-size:12px;line-height:1.6;color:var(--text2)"><span style="flex:0 0 16px;margin-top:2px">${MI('M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',16,'#5F5F5F')}</span><span>收藏與筆記目前存在這支手機。登入後會保留到你的帳號，換手機也看得到。</span></p>`}
     ${tab==='note'?`<div id="myNotes" style="padding:8px 24px 24px;scroll-margin-top:72px">${noteList()}</div>`
       :`<ol class="glist" style="padding:16px 24px 24px">${list.map(r=>`<li>${row(r)}</li>`).join('')}</ol>`}
@@ -3748,9 +3763,10 @@ const RX_JK=[
   for(const f in F) for(const t in TU){ en[f+t]=F[f][0]+TU[t][0]; ja[f+t]=F[f][1]+TU[t][1]; ko[f+t]=F[f][2]+' '+TU[t][2]; }
   Object.assign(T_EN,en); for(const k in en) if(k.includes('#')) T_EN_N[k]=en[k]; Object.assign(I18N.ja,ja); Object.assign(I18N.ko,ko); }
 /* 2026-11-25：場館出口用詞、找出入口的場館出口卡片、帶我去起點預設展室入口 */
-Object.assign(T_EN,{"起點和目的地是同一個地方，請換一個位置":"Start and destination are the same place. Please pick another spot.","要找場館出口嗎？":"Looking for the museum exit?","場館入口":"Museum entrance","場館入口・8 號門":"Museum entrance · Door 8","1F 場館入口":"1F Museum entrance","場館出口":"Museum exit","場館出口・6 號門":"Museum exit · Door 6","1F 場館出口":"1F Museum exit","帶我去場館出口":"Take me to the museum exit","這層地圖上的是展廳入口":"Doors on this floor are gallery entrances","場館出口・6 號門在 1F":"Museum exit (Door 6) is on 1F","搭電梯到 1F，出口在大廳西側":"Take the elevator to 1F; the exit is on the west side of the lobby","萬相天后・第一特展室入口":"Myriad Faces of Mazu · Special Gallery 1 entrance","邊界之外‧島嶼之中・第三特展室入口":"Beyond Borders, Within the Island · Special Gallery 3 entrance"});
-Object.assign(I18N.ja,{"起點和目的地是同一個地方，請換一個位置":"出発地と目的地が同じ場所です。別の場所を選んでください","要找場館出口嗎？":"館の出口をお探しですか？","場館入口":"館の入口","場館入口・8 號門":"館の入口・8番ゲート","1F 場館入口":"1F 館の入口","場館出口":"館の出口","場館出口・6 號門":"館の出口・6番ゲート","1F 場館出口":"1F 館の出口","帶我去場館出口":"館の出口へ案内","這層地圖上的是展廳入口":"この階の扉は展示室の入口です","場館出口・6 號門在 1F":"館の出口（6番ゲート）は1Fです","搭電梯到 1F，出口在大廳西側":"エレベーターで1Fへ。出口はロビー西側です","萬相天后・第一特展室入口":"万相天后・第1特別展示室入口","邊界之外‧島嶼之中・第三特展室入口":"境界の外・島の中・第3特別展示室入口"});
-Object.assign(I18N.ko,{"起點和目的地是同一個地方，請換一個位置":"출발지와 목적지가 같은 곳이에요. 다른 위치를 골라 주세요","要找場館出口嗎？":"박물관 출구를 찾으세요?","場館入口":"박물관 입구","場館入口・8 號門":"박물관 입구 · 8번 문","1F 場館入口":"1F 박물관 입구","場館出口":"박물관 출구","場館出口・6 號門":"박물관 출구 · 6번 문","1F 場館出口":"1F 박물관 출구","帶我去場館出口":"박물관 출구로 안내","這層地圖上的是展廳入口":"이 층의 문은 전시실 입구입니다","場館出口・6 號門在 1F":"박물관 출구(6번 문)는 1F에 있어요","搭電梯到 1F，出口在大廳西側":"엘리베이터로 1F에 내려가면 로비 서쪽에 출구가 있어요","萬相天后・第一特展室入口":"만상천후 · 제1특별전시실 입구","邊界之外‧島嶼之中・第三特展室入口":"경계 밖, 섬 안에서 · 제3특별전시실 입구"});
+Object.assign(EN,{"字級":"Text size"});   /* 2026-12-16（項目 4）：首頁的字級鈕 */
+Object.assign(T_EN,{"字級":"Text size","特展":"Special","常設展":"Permanent","大廳":"Lobby",   /* 2026-12-16（項目 4、6）：首頁字級鈕與樓層列的性質標籤 */"起點和目的地是同一個地方，請換一個位置":"Start and destination are the same place. Please pick another spot.","不逛了，我要離開場館":"Done visiting? Here's the way out","場館入口":"Museum entrance","場館入口・8 號門":"Museum entrance · Door 8","1F 場館入口":"1F Museum entrance","場館出口":"Museum exit","場館出口・6 號門":"Museum exit · Door 6","1F 場館出口":"1F Museum exit","帶我去場館出口":"Take me to the museum exit","這層地圖上的是展廳入口":"Doors on this floor are gallery entrances","場館出口・6 號門在 1F":"Museum exit (Door 6) is on 1F","搭電梯到 1F，出口在大廳西側":"Take the elevator to 1F; the exit is on the west side of the lobby","萬相天后・第一特展室入口":"Myriad Faces of Mazu · Special Gallery 1 entrance","邊界之外‧島嶼之中・第三特展室入口":"Beyond Borders, Within the Island · Special Gallery 3 entrance"});
+Object.assign(I18N.ja,{"字級":"文字サイズ","特展":"特別展","常設展":"常設展","大廳":"ロビー","起點和目的地是同一個地方，請換一個位置":"出発地と目的地が同じ場所です。別の場所を選んでください","不逛了，我要離開場館":"見学を終えて出口へ向かいますか？","場館入口":"館の入口","場館入口・8 號門":"館の入口・8番ゲート","1F 場館入口":"1F 館の入口","場館出口":"館の出口","場館出口・6 號門":"館の出口・6番ゲート","1F 場館出口":"1F 館の出口","帶我去場館出口":"館の出口へ案内","這層地圖上的是展廳入口":"この階の扉は展示室の入口です","場館出口・6 號門在 1F":"館の出口（6番ゲート）は1Fです","搭電梯到 1F，出口在大廳西側":"エレベーターで1Fへ。出口はロビー西側です","萬相天后・第一特展室入口":"万相天后・第1特別展示室入口","邊界之外‧島嶼之中・第三特展室入口":"境界の外・島の中・第3特別展示室入口"});
+Object.assign(I18N.ko,{"字級":"글자 크기","特展":"특별전","常設展":"상설전","大廳":"로비","起點和目的地是同一個地方，請換一個位置":"출발지와 목적지가 같은 곳이에요. 다른 위치를 골라 주세요","不逛了，我要離開場館":"관람을 마치고 나가시나요?","場館入口":"박물관 입구","場館入口・8 號門":"박물관 입구 · 8번 문","1F 場館入口":"1F 박물관 입구","場館出口":"박물관 출구","場館出口・6 號門":"박물관 출구 · 6번 문","1F 場館出口":"1F 박물관 출구","帶我去場館出口":"박물관 출구로 안내","這層地圖上的是展廳入口":"이 층의 문은 전시실 입구입니다","場館出口・6 號門在 1F":"박물관 출구(6번 문)는 1F에 있어요","搭電梯到 1F，出口在大廳西側":"엘리베이터로 1F에 내려가면 로비 서쪽에 출구가 있어요","萬相天后・第一特展室入口":"만상천후 · 제1특별전시실 입구","邊界之外‧島嶼之中・第三特展室入口":"경계 밖, 섬 안에서 · 제3특별전시실 입구"});
 function trJK(t,d){ if(d[t]!=null) return d[t]; if(!CJK.test(t.replace(/《[^》]*》/g,''))) return t;
   const li=S.lang==='ja'?1:2; for(const r of RX_JK){ const m=t.match(r[0]); if(m){ let ok=true; const out=r[li].replace(/\$(\d)/g,(_,i)=>{ const g=m[+i]; if(!CJK.test(g.replace(/《[^》]*》/g,''))) return g; const x=trJK(g.trim(),d); if(x==null){ ok=false; return g; } return x; }); if(ok) return out; } }   /* 第 1 輪測試修正（T1）：日韓句型 */
   const nums=t.match(/\d+(?:\.\d+)?/g); if(nums){ const v=d[t.replace(/\d+(?:\.\d+)?/g,'#')]; if(v!=null){ let i=0; return v.replace(/#/g,()=>nums[i++]??'#'); } }
@@ -3826,7 +3842,7 @@ function showMT(){ const el=document.createElement('div'); el.className='mtnote'
 const LANG_LBL={zh:'語言：繁體中文', en:'Language: English', ja:'言語：日本語', ko:'언어: 한국어'}, LANG_SHORT={zh:'語言', en:'Language', ja:'言語', ko:'언어'};
 function langSheet(){
   return `<div class="dim" onclick="S.sheet=null;render()"></div>
-  ${S.menuUnder?`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lgH" style="border-radius:24px 24px 0 0;padding:14px 24px 26px;display:flex;flex-direction:column;gap:14px"><div class="grab"></div>`:`<div class="lgmodal" role="dialog" aria-modal="true" aria-labelledby="lgH">`}${closeX('S.sheet=null;render()')}   <!-- 2026-11-11 留言：從選單「設定」打開＝底部面板（跟其他設定一致）；落地頁、首頁右上仍是置中彈窗 -->
+  ${S.screen==='landing'?`<div class="lgmodal" role="dialog" aria-modal="true" aria-labelledby="lgH">`:`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lgH" style="border-radius:24px 24px 0 0;padding:14px 24px 26px;display:flex;flex-direction:column;gap:14px"><div class="grab"></div>`}${closeX('S.sheet=null;render()')}   <!-- 2026-12-16 review：落地頁（進站前第一次選語言）維持置中彈窗；首頁右上改成底部面板，跟字級同一種行為；選單「設定」本來就是底部面板，不變 -->
     <h2 id="lgH" style="font-weight:700;font-size:18px;color:var(--ink);padding-right:44px">選擇介面語言</h2>
     <div role="radiogroup" aria-labelledby="lgH" style="display:flex;flex-direction:column;gap:14px">${Object.entries(LANGS).map(([k,[n]])=>`
       <button role="radio" aria-checked="${S.lang===k}" lang="${LANGS[k][1]}" onclick="${S.screen==='landing'?`S.lang='${k}';S.sheet=null;render()`:`setLang('${k}')`}" style="display:flex;align-items:center;gap:10px;padding:12px 8px;border-radius:10px;text-align:left;${S.lang===k?'background:var(--tealL)':''}">
@@ -3881,6 +3897,7 @@ function render(resetScroll, anim){
   if(S.menuUnder&&!S.sheet){ S.sheet='menu'; S.menuUnder=false; }   /* 選單裡的設定面板關掉後回到選單 */
   const oldMenu=app.querySelector(':scope > .menuov'); if(oldMenu) S.menuScroll=oldMenu.scrollTop;   /* 記住選單捲到哪：開設定面板、進內頁再回來都停在原位（2026-11-11 留言） */
   const menuOut=oldMenu&&S.sheet!=='menu'&&!S.menuUnder&&!REDUCED&&!(anim==='push'&&S.reopen&&S.reopen.sheet==='menu')?oldMenu.cloneNode(true):null;   /* 從選單打開內頁：選單留在底下，內頁直接疊上來 */
+  const scrimOut=menuOut?app.querySelector(':scope > .mscrim'):null, scrimGhost=scrimOut?scrimOut.cloneNode(false):null; if(scrimGhost){ scrimGhost.className=''; scrimGhost.removeAttribute('onclick'); scrimGhost.style.cssText='position:absolute;inset:0;background:rgba(15,25,30,.48);z-index:54;pointer-events:none'; }   /* 2026-12-16 review：關選單時遮罩跟著淡出 */
   if(menuOut){ menuOut.classList.remove('menuov'); menuOut.removeAttribute('id'); menuOut.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id')); menuOut.style.pointerEvents='none'; menuOut.style.zIndex='55'; }
   const shP=window.__shSig, shN=shSig(); window.__shSig=shN; S._wayIn=!REDUCED&&shN.k==='way'&&(!shP||shP.k!=='way');   /* 剛進入帶我去：標頭由上往下滑入（只在進入那一刻） */ const shSame=!REDUCED&&shP&&shP.scr===shN.scr&&!anim&&shP.k!==shN.k;
   const zsMorph=shSame&&!shN.ov&&['def','full','min','sel'].includes(shP.k)&&['def','full','min','sel'].includes(shN.k), zsOld=zsMorph?app.querySelector(':scope > .scr .zonesheet'):null, zsOldH=zsOld?zsOld.offsetHeight:0, zsOldGhost=(()=>{ if(!zsOld||shP.k!=='sel') return null; const a=app.getBoundingClientRect(), r=zsOld.getBoundingClientRect(), c=zsOld.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id')); Object.assign(c.style,{position:'absolute',left:(r.left-a.left)+'px',top:(r.top-a.top)+'px',width:r.width+'px',height:r.height+'px',bottom:'auto',zIndex:30,pointerEvents:'none',maxHeight:'none'}); return c; })();   /* 2026-11-11 留言：收合／展開是同一張面板變高變矮，不是先收掉再彈出 */
@@ -3943,7 +3960,8 @@ function render(resetScroll, anim){
     if(nm&&(oldMenu||S._menuKeep)) nm.scrollTop=S.menuScroll||0; S._menuKeep=false;
     if(nm&&!oldMenu){ const cb=nm.querySelector('[aria-label="關閉選單"]'); if(cb) cb.focus({preventScroll:true}); }
     if(oldMenu&&!nm&&!S.sheet){ const hb=app.querySelector('[aria-label="主選單"]'); if(hb&&!anim) hb.focus({preventScroll:true}); }
-    if(nm&&!oldMenu&&!REDUCED&&anim!=='pop') nm.animate([{transform:'translateX(100%)'},{transform:'translateX(0)'}],{duration:PAN_MS,easing:EZ});
+    if(nm&&!oldMenu&&!REDUCED&&anim!=='pop'){ nm.animate([{transform:'translateX(100%)'},{transform:'translateX(0)'}],{duration:PAN_MS,easing:EZ}); const sm=app.querySelector(':scope > .mscrim'); if(sm) sm.animate([{opacity:0},{opacity:1}],{duration:PAN_MS,easing:EZ}); }
+    if(scrimGhost){ app.appendChild(scrimGhost); scrimGhost.animate([{opacity:1},{opacity:0}],{duration:PAN_MS,easing:EZ,fill:'forwards'}).onfinish=()=>scrimGhost.remove(); setTimeout(()=>scrimGhost.remove(),PAN_MS+150); }
     if(menuOut){ app.appendChild(menuOut); menuOut.animate([{transform:'translateX(0)'},{transform:'translateX(100%)'}],{duration:PAN_MS,easing:EZ,fill:'forwards'}).onfinish=()=>menuOut.remove(); setTimeout(()=>menuOut.remove(),PAN_MS+150); } }   /* 第 1 輪測試修正（T1）：英日韓翻譯 */
   if(zsMorph){ const z=app.querySelector(':scope > .scr .zonesheet');
     if(z&&!zsOldH&&shN.k==='sel'){ z.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:PAN_MS,easing:PAN_EZ}); }   /* 2026-11-20 留言：地圖原本沒有面板時，點點位的面板跟其他面板一樣用 450ms 由下滑上來（原本直接跳出來） */
