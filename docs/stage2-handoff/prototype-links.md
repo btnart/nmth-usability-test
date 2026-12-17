@@ -35,7 +35,7 @@
 ## 第 1 輪測試版（歷史版本）
 
 - B 版 Claude Artifact：https://claude.ai/artifact/CvwNtrgjMRfrF7Ri79VQ71#nmth（連結是否可開，取決於分享權限）
-- 第 1 輪測試頁原始檔：`usability-tests/r1-nmth-usability-test.html`
+- 第 1 輪測試頁原始檔：設計端 `docs/07-易用性測試/nmth-usability-test.html`（不在本 repo）
 
 ## 未上傳的大型檔案（僅記錄位置）
 
