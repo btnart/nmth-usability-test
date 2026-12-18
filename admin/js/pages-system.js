@@ -219,7 +219,7 @@
         const data = { name: f.name.trim(), login: f.login.trim(), email: f.email.trim(), unit: f.unit.trim(), role: f.role, exhibits: f.exhibits, pw: f.pw };
         c.close();
         if (u) { const n = Store.updateUser(u.id, data); App.shell(); App.paint(true); UI.toast(n ? '「' + data.name + '」的帳號已更新' : '沒有修改'); }
-        else { const nu = Store.addUser(data); App.paint(true); UI.toast('已新增「' + nu.name + '」。可以從右上角的選單切換成這個身分'); }
+        else { const nu = Store.addUser(data); App.paint(true); UI.toast('已新增「' + nu.name + '」。登出後可以用這組帳號密碼登入'); }
       } });
   }
   function pwDialog(u) {

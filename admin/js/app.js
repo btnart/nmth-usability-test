@@ -132,12 +132,11 @@
     const b = document.getElementById('userbtn'), r = b.getBoundingClientRect(), me = Store.me();
     menuEl = document.createElement('div'); menuEl.className = 'menu'; menuEl.setAttribute('role', 'menu'); menuEl.setAttribute('aria-label', '使用者選單');
     menuEl.style.top = (r.bottom + window.scrollY + 6) + 'px'; menuEl.style.right = (document.documentElement.clientWidth - r.right) + 'px';
-    menuEl.innerHTML = '<p class="menu__label">切換示範身分</p>' + Store.state.users.filter(u => u.active).map(u =>
-      '<button type="button" class="menu__item" role="menuitemradio" aria-checked="' + (u.id === me.id) + '" data-act="user-switch" data-uid="' + u.id + '"><span>' + esc(Store.ROLES[u.role].name) + '・' + esc(u.name) + '<small>' + esc(Store.ROLES[u.role].desc) + '</small></span>' + (u.id === me.id ? icon('check') : '') + '</button>').join('') +
-      '<div class="menu__sep"></div><button type="button" class="menu__item" role="menuitem" data-act="demo-reset">' + icon('refresh') + '<span>重設示範資料</span></button>' +
+    menuEl.innerHTML = '<p class="menu__label">' + esc(me.name) + '・' + esc(Store.ROLES[me.role].name) + '</p>' +
+      '<button type="button" class="menu__item" role="menuitem" data-act="demo-reset">' + icon('refresh') + '<span>重設示範資料</span></button>' +
       '<div class="menu__sep"></div><button type="button" class="menu__item" role="menuitem" data-act="logout">' + icon('login') + '<span>登出</span></button>';
     document.body.appendChild(menuEl); b.setAttribute('aria-expanded', 'true');
-    menuEl.querySelector('[aria-checked="true"]').focus();
+    menuEl.querySelector('.menu__item').focus();
     menuEl.addEventListener('keydown', e => {
       const its = [...menuEl.querySelectorAll('.menu__item')], i = its.indexOf(document.activeElement);
       if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
@@ -178,10 +177,6 @@
     'nav-group'(el) { const c = Store.state.ui.closed; c[el.dataset.g] = !c[el.dataset.g]; Store.setUi('closed', c); paintShell(); const b = [...document.querySelectorAll('.nav__group')].find(x => x.dataset.g === el.dataset.g); if (b) b.focus(); },
     'nav-rail'(el) { const c = Store.state.ui.closed; c[el.dataset.g] = false; Store.setUi('closed', c); Store.setUi('collapsed', false); paintShell(); const b = [...document.querySelectorAll('.nav__group')].find(x => x.dataset.g === el.dataset.g); if (b) b.focus(); },
     'user-menu'() { openMenu(); },
-    'user-switch'(el) {
-      const cur = pages[ctx.id], sw = () => { closeMenu(); Store.setUser(el.dataset.uid); if (pages[ctx.id] && pages[ctx.id].enter) pages[ctx.id].enter(ctx); paintShell(); paint(false); UI.toast('已切換成「' + Store.ROLES[Store.role()].name + '」' + Store.me().name); };
-      if (cur && cur.dirty && cur.dirty() && !denied) { closeMenu(); cur.leave(ok => { if (ok) sw(); }); } else sw();
-    },
     async 'demo-reset'() {
       closeMenu();
       const ok = await UI.confirm({ title: '重設示範資料？', body: '<p>所有修改、上傳的檔案、版本與異動紀錄都會清掉，回到一開始的狀態。</p>', ok: '重設', danger: true });

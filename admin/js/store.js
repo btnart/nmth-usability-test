@@ -198,7 +198,6 @@
   /* ---------- 身分與權限 ---------- */
   const me = () => state.users.find(u => u.id === state.uid) || state.users[0];
   const role = () => me().role;
-  function setUser(uid) { state.uid = uid; commit(); }
   function exhibitsVisible() {
     const u = me(), all = state.exhibits.slice().sort((a, b) => a.order - b.order);
     return u.role === 'editor' ? all.filter(e => u.exhibits.includes(e.id)) : all;
@@ -659,7 +658,7 @@
     ROLES, STATUS, TR_STATE, ISSUE, FOREIGN,
     get state() { return state; },
     subscribe: f => listeners.push(f), reset, persist: commit,
-    me, role, setUser, can, exhibitsVisible, adminContact,
+    me, role, can, exhibitsVisible, adminContact,
     cur, curV, liveSnap, statusOf, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
