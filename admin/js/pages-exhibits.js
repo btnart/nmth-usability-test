@@ -81,7 +81,7 @@
       onAct(a, el, c) { if (a === 'stay') { c.close(); cb(false); } if (a === 'drop') { c.close(); cb(true); } if (a === 'save') { c.close(); cb(save() !== false); } } });
   }
 
-  /* 單元消失時，會移到「未分單元」的導覽：list 是導覽紀錄 */
+  /* 單元消失時，會移到「無單元」的導覽：list 是導覽紀錄 */
   const orphanNote = list => (list.length ? '<p class="strong">有 ' + list.length + ' 則導覽內容的單元會不見，這幾則會移到「' + Store.ORPHAN + '」：</p><ul class="bullets">' + list.slice(0, 8).map(g => '<li>' + esc(Store.guideName(g)) + '</li>').join('') + (list.length > 8 ? '<li>還有 ' + (list.length - 8) + ' 則</li>' : '') + '</ul>' : '');
 
   /* =====================================================================
@@ -165,6 +165,10 @@
     X = { id, d, base: JSON.stringify(d), tab: (X && X.id === id && X.tab) || 'structure', showErr: false, sync: '', q: '', issue: '', upErr: {}, sel: [] };
   }
   const xDirty = () => !!X && JSON.stringify(X.d) !== X.base;
+  /* 導覽結構的分組：展覽總說固定第一則（'#top'）；''＝無單元群組，和單元同一層、可以一起調順序 */
+  const xKey = g => (g.role === 'overview' ? '#top' : Store.unitKey(g, X.d.units));
+  const xHasNone = () => Store.guidesOf(X.id).some(g => xKey(g) === '');
+  const xLoose = () => Math.max(0, Math.min(X.d.units.length, X.d.loose || 0));
   const xHead = () => { const rec = Store.exhibit(X.id); return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: rec.feed.name }], title: rec.feed.name, rec, dirty: xDirty(), canEdit: Store.can('edit', X.id), canPublish: Store.can('publish', X.id) }); };
   const xMissing = () => [!X.d.hero && { text: '主圖：上傳一張圖片', field: 'x-hero' }, !(X.d.heroAlt || '').trim() && { text: '主圖替代文字：描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼', field: 'x-alt' }].filter(Boolean);
 
@@ -173,7 +177,7 @@
     const ord = g => (X.d.order[g.id] != null ? X.d.order[g.id] : g.order), units = X.d.units;
     const all = Store.guidesOf(rec.id).sort((a, b) => ord(a) - ord(b)), counts = countIssues(all), q = X.q.trim(), filtered = !!(q || X.issue);
     const match = g => { const s = Store.cur(g); return (!q || s.name.zh.includes(q) || (s.no && s.no.includes(q))) && (!X.issue || Store.guideIssues(g)[X.issue]); };
-    const key = g => Store.unitKey(g, units);
+    const key = xKey;
     const row = (g, i, n) => {
       const s = Store.cur(g), iss = Store.guideIssues(g), name = Store.guideName(g);
       const on = X.sel.includes(g.id);
@@ -187,21 +191,21 @@
         (canD ? btn('刪除 ' + name, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'g-del', data: { id: g.id } }) : '') + '</td></tr>';
     };
     const cols = (canS ? 7 : 6) + (canB ? 1 : 0);
-    /* 單元已經不存在的導覽一律放在最後的「未分單元」，不會從表格消失 */
-    const orphans = all.filter(g => key(g) === '#orphan').length;
-    const groups = [{ id: '', name: '不分單元' }].concat(units, orphans ? [{ id: '#orphan', name: Store.ORPHAN }] : []), last = units.length;
+    /* 沒有單元、或單元已經不存在的導覽都在「無單元」群組，不會從表格消失；群組沒有導覽時不顯示 */
+    const mid = units.slice(); if (xHasNone()) mid.splice(xLoose(), 0, { id: '', name: Store.ORPHAN });
+    const groups = [{ id: '#top', name: '' }].concat(mid), last = mid.length;
     let html = '';
     groups.forEach((u, ui) => {
-      const list = all.filter(g => key(g) === u.id), shown = list.filter(match), real = u.id && u.id !== '#orphan';
+      const list = all.filter(g => key(g) === u.id), shown = list.filter(match), real = !!u.id && u.id !== '#top', mv = u.id === '' ? 'none' : u.id;
       /* 草稿與線上兩邊都沒有導覽才可以刪單元 */
       const liveN = real && canD && !list.length ? Store.liveInUnit(rec.id, u.id).length : 0;
       const delBtn = canD && !list.length ? (liveN ? '<span class="small muted" id="ud-note-' + u.id + '">還有 ' + liveN + ' 則已上架的導覽在這個單元</span>' : '') +
         btn('刪除單元', { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'u-del', data: { id: u.id }, disabled: !!liveN, attrs: liveN ? { 'aria-describedby': 'ud-note-' + u.id } : {} }) : '';
-      if (!u.id && !list.length) return;
+      if (!real && !list.length) return;
       if (filtered && !shown.length) return;
-      if (units.length || orphans) html += '<tr class="table__group"><td colspan="' + cols + '"><div class="row"><span>' + esc(u.name) + '</span><span class="small muted">' + list.length + ' 則' + (real ? '' : u.id ? '・原本的單元已經不在了，請改到其他單元' : '') + '</span><span class="grow"></span>' +
-        (real && canS ? btn('上移單元', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, act: 'u-move', data: { id: u.id, dir: -1 }, disabled: ui === 1, attrs: { id: 'um-up-' + u.id } }) + btn('下移單元', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true, act: 'u-move', data: { id: u.id, dir: 1 }, disabled: ui === last, attrs: { id: 'um-dn-' + u.id } }) +
-          btn('修改單元名稱', { variant: 'ghost', sm: true, icon: 'edit', iconOnly: true, act: 'u-rename', data: { id: u.id } }) + delBtn : '') +
+      if (units.length && u.id !== '#top') html += '<tr class="table__group"><td colspan="' + cols + '"><div class="row"><span>' + esc(u.name) + '</span><span class="small muted">' + list.length + ' 則</span><span class="grow"></span>' +
+        (canS ? btn(real ? '上移單元' : '上移「' + u.name + '」', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, act: 'u-move', data: { id: mv, dir: -1 }, disabled: ui === 1, attrs: { id: 'um-up-' + mv } }) + btn(real ? '下移單元' : '下移「' + u.name + '」', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true, act: 'u-move', data: { id: mv, dir: 1 }, disabled: ui === last, attrs: { id: 'um-dn-' + mv } }) : '') +
+        (real && canS ? btn('修改單元名稱', { variant: 'ghost', sm: true, icon: 'edit', iconOnly: true, act: 'u-rename', data: { id: u.id } }) + delBtn : '') +
         (real && canE ? btn('新增', { variant: 'ghost', sm: true, icon: 'plus', act: 'u-new', data: { id: u.id }, attrs: { 'aria-label': '在「' + u.name + '」新增導覽內容' } }) : '') + '</div></td></tr>';
       html += shown.map((g, i) => row(g, i, shown.length)).join('') || '<tr class="table__empty"><td colspan="' + cols + '">這個單元還沒有導覽內容。</td></tr>';
     });
@@ -311,10 +315,12 @@
       'u-add'() { nameDialog('新增單元', '單元名稱', '', v => { X.d.units.push({ id: 'u' + Date.now().toString(36) + 'n', name: v }); xRefresh(); }); },
       'u-rename'(el) { const u = X.d.units.find(x => x.id === el.dataset.id); nameDialog('修改單元名稱', '單元名稱', u.name, v => { u.name = v; xRefresh(); }); },
       'u-move'(el) {
-        const us = X.d.units, i = us.findIndex(x => x.id === el.dataset.id), j = i + +el.dataset.dir; if (j < 0 || j >= us.length) return;
-        [us[i], us[j]] = [us[j], us[i]]; xRefresh(); const b = document.getElementById((+el.dataset.dir < 0 ? 'um-up-' : 'um-dn-') + el.dataset.id); if (b && !b.disabled) b.focus();
+        /* 單元和「無單元」群組排在同一列裡一起換位置；群組沒有導覽時不參與 */
+        const us = X.d.units, id = el.dataset.id === 'none' ? '' : el.dataset.id, none = xHasNone(), seq = us.map(u => u.id); if (none) seq.splice(xLoose(), 0, '');
+        const i = seq.indexOf(id), j = i + +el.dataset.dir; if (i < 0 || j < 0 || j >= seq.length) return;
+        [seq[i], seq[j]] = [seq[j], seq[i]]; if (none) X.d.loose = seq.indexOf(''); X.d.units = seq.filter(Boolean).map(x => us.find(u => u.id === x)); xRefresh(); const b = document.getElementById((+el.dataset.dir < 0 ? 'um-up-' : 'um-dn-') + el.dataset.id); if (b && !b.disabled) b.focus();
       },
-      'u-del'(el) { X.d.units = X.d.units.filter(x => x.id !== el.dataset.id); xRefresh(); },
+      'u-del'(el) { const i = X.d.units.findIndex(x => x.id === el.dataset.id), lo = xLoose(); X.d.units = X.d.units.filter(x => x.id !== el.dataset.id); X.d.loose = i >= 0 && i < lo ? lo - 1 : lo; xRefresh(); },
       /* 在單元裡新增：單元還沒存檔就先存展覽草稿，新增頁才選得到這個單元 */
       'u-new'(el) {
         const id = X.id, uid = el.dataset.id;
@@ -323,7 +329,7 @@
       },
       'g-move'(el) {
         const g = Store.guide(el.dataset.id), o = X.d.order, ord = x => (o[x.id] != null ? o[x.id] : x.order);
-        const sibs = Store.guidesOf(X.id).filter(x => Store.unitKey(x, X.d.units) === Store.unitKey(g, X.d.units)).sort((a, b) => ord(a) - ord(b)), i = sibs.indexOf(g), j = i + +el.dataset.dir;
+        const sibs = Store.guidesOf(X.id).filter(x => xKey(x) === xKey(g)).sort((a, b) => ord(a) - ord(b)), i = sibs.indexOf(g), j = i + +el.dataset.dir;
         if (j < 0 || j >= sibs.length) return; const a = ord(sibs[i]); o[sibs[i].id] = ord(sibs[j]); o[sibs[j].id] = a;
         xRefresh(); const b = document.getElementById((+el.dataset.dir < 0 ? 'gm-up-' : 'gm-dn-') + el.dataset.id); if (b && !b.disabled) b.focus();
       },
@@ -442,17 +448,16 @@
     const d = G.d, free = !gRO() && (!d.no || Store.findNo(d.no, G.id)) ? Store.nextFreeNo(G.ex) : '';
     return '觀眾在展場輸入這個編號，就會聽到這一則。' + (free ? '下一個可用的編號是 ' + free + '。 <button type="button" class="linkbtn" data-act="use-no">使用 ' + free + '</button>' : '');
   }
-  /* 單元選單：展覽草稿裡的單元都選得到，還沒上線的標「未上線」；原本的單元不在了就多一個「未分單元」 */
+  /* 單元選單：展覽草稿裡的單元都選得到，還沒上線的標「未上線」；原本的單元不在了就顯示成「無單元」 */
   function unitOpts() {
-    const us = Store.unitsOf(G.ex), d = G.d, o = [['', '不分單元']].concat(us.map(u => [u.id, u.name + (Store.unitLive(G.ex, u.id) ? '' : '（未上線）')]));
-    if (d.unit && !us.some(u => u.id === d.unit)) o.push([d.unit, Store.ORPHAN]);
+    const us = Store.unitsOf(G.ex), d = G.d, o = [['', Store.ORPHAN]].concat(us.map(u => [u.id, u.name + (Store.unitLive(G.ex, u.id) ? '' : '（未上線）')]));
     return o;
   }
   function gCardBasic() {
     const d = G.d, ro = gRO(), ex = Store.exhibit(G.ex), err = gErrors(), voice = d.kind === 'voice';
     return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
       '<div class="fieldrow">' + field('導覽類型', seg('g-kind', [['voice', '語音導覽', 'audio'], ['text', '文字導覽', 'text']], d.kind, { label: '導覽類型', bind: 'kind', disabled: ro }), {}) +
-      (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: d.unit, bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: d.unit && !Store.unitLive(G.ex, d.unit) ? (Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '原本的單元已經不在了，請選一個單元。') : '' }) : '') + '</div>' +
+      (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : '') + '</div>' +
       (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
         { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '') +
       '<div class="fieldrow mt-4">' + field('樓層', select({ id: 'f-floor', value: d.floor, bind: 'floor', disabled: ro, options: [['1F', '1F'], ['2F', '2F'], ['4F', '4F']] }), { id: 'f-floor' }) +
@@ -619,7 +624,7 @@
       versions() {
         const rec = gRec();
         openVersions({ rec, diff: (a, b) => Store.diffGuide(a, b, G.ex), canEdit: !gRO(), dirty: gDirty,
-          note: n => { const u = (rec.versions.find(x => x.n === n).snap.unit) || ''; return u && !Store.unitsOf(G.ex).some(x => x.id === u) ? '<p class="strong">第 ' + n + ' 版的單元已經不在了，還原後這則會移到「' + Store.ORPHAN + '」，請再選一個單元。</p>' : ''; },
+          note: n => { const u = (rec.versions.find(x => x.n === n).snap.unit) || ''; return u && !Store.unitsOf(G.ex).some(x => x.id === u) ? '<p class="strong">第 ' + n + ' 版的單元已經不在了，還原後這則會放在「' + Store.ORPHAN + '」。</p>' : ''; },
           restore(n) { const nn = Store.restoreGuide(G.id, n); keepLang = G.lang; gInit({ params: [G.id], query: {} }); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，按「' + (rec.liveV ? '更新' : '上架') + '」才會上線'); } });
       },
       'g-delete'() { const ex = G.ex; deleteGuide(G.id, () => { G = null; App.go('exhibits/' + ex, { force: true }); }); },

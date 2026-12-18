@@ -128,7 +128,7 @@
     ['展覽與導覽內容：編輯、上下架', ['yes'], ['yes'], ['part', '只限負責的展覽'], ['ro', '只能查看']],
     ['刪除導覽內容、手語影片、路線', ['yes'], ['yes'], ['no'], ['no']],
     ['首頁與進站、地圖與點位', ['yes'], ['yes'], ['no'], ['ro', '只能查看']],
-    ['會員與回饋：審核評論、處理回饋', ['yes'], ['yes'], ['no'], ['ro', '只能查看']],
+    ['會員與回饋：查看評分、處理回饋', ['yes'], ['yes'], ['no'], ['ro', '只能查看']],
     ['AI 知識庫', ['yes'], ['yes'], ['no'], ['ro', '只能查看']],
     ['全站設定', ['yes'], ['no'], ['no'], ['no']],
     ['統計：查看、列印、匯出彙總 CSV', ['yes'], ['yes'], ['no'], ['part', '可以查看、列印、匯出']],
@@ -269,7 +269,7 @@
   const AU = { who: '', act: '', type: '', q: '', open: {}, limit: 100, P: { preset: 'all', from: '', to: '' } };
   const AU_P = [['all', '全部'], ['1', '今天'], ['7', '近 7 天'], ['30', '近 30 天'], ['180', '近 6 個月'], ['custom', '自訂']];
   const TYPE_HREF = { 導覽內容: id => (Store.guide(id) ? '#/guides/' + id : ''), 展覽: id => (Store.exhibit(id) ? '#/exhibits/' + id : ''), 手語影片: id => (Store.item('signs', id) ? '#/signs/' + id : ''), 主題路線: id => (Store.item('routes', id) ? '#/routes/' + id : ''),
-    展覽評論: id => (st().reviews.some(r => r.id === id) ? '#/reviews?id=' + id : ''), 意見回饋: id => (st().feedback.some(r => r.id === id) ? '#/feedback?id=' + id : ''), 帳號與權限: () => '#/accounts' };
+    意見回饋: id => (st().feedback.some(r => r.id === id) ? '#/feedback?id=' + id : ''), 帳號與權限: () => '#/accounts' };
   const auHref = e => { if (TYPE_HREF[e.type]) return TYPE_HREF[e.type](e.targetId); const k = Object.keys(Store.DOCS).find(x => Store.DOCS[x] === e.type); return k ? '#/' + (k === 'floors' ? 'maps' : k) : ''; };
   const auSrc = ip => esc(ip || '') + (ip ? '（' + (ip === Store.A.ip.out ? '館外' : '館內') + '）' : '');
   function auRange() {
@@ -391,8 +391,8 @@
         (SP.lang === 'all' ? UI.barList(C.byLang) : '<p class="muted">目前只看 ' + esc(ln) + '。選「全部語言」可以比較各語言。</p>') + '</div></section>' +
         '<section class="card"><div class="card__head"><h2 class="card__title">進入方式</h2><span class="card__meta">使用人次</span></div><div class="card__body">' + UI.barList(C.src) + '</div></section></div>' +
         '<h2 class="sr-only">內容瀏覽與導覽使用</h2><div class="split mt-4"><section class="card"><div class="card__head"><h2 class="card__title">展覽瀏覽</h2><span class="card__meta">開啟展覽頁的次數</span></div><div class="card__body">' + UI.barList(C.exRows, { gold: true }) + '</div></section>' +
-        '<section class="card"><div class="card__head"><h2 class="card__title">回饋</h2><span class="card__meta">不分語言・' + C.rv.length + ' 則評論、' + C.fb.length + ' 則意見回饋</span></div><div class="card__body">' +
-        (C.rv.length || C.fb.length ? (C.rv.length ? '<p class="field__label">評論星等</p><div class="mt-2">' + UI.barList(C.stars, { gold: true }) + '</div>' : '') + (C.fb.length ? '<p class="field__label mt-4">意見回饋類型</p><div class="mt-2">' + UI.barList(C.fbt) + '</div>' : '') : '<p class="muted">這段期間沒有評論與意見回饋。</p>') + '</div></section></div>' +
+        '<section class="card"><div class="card__head"><h2 class="card__title">回饋</h2><span class="card__meta">不分語言・' + C.rv.length + ' 筆評分、' + C.fb.length + ' 則意見回饋</span></div><div class="card__body">' +
+        (C.rv.length || C.fb.length ? (C.rv.length ? '<p class="field__label">評分星等</p><div class="mt-2">' + UI.barList(C.stars, { gold: true }) + '</div>' : '') + (C.fb.length ? '<p class="field__label mt-4">意見回饋類型</p><div class="mt-2">' + UI.barList(C.fbt) + '</div>' : '') : '<p class="muted">這段期間沒有評分與意見回饋。</p>') + '</div></section></div>' +
         '<section class="card mt-4"><div class="card__head"><h2 class="card__title">播放最多的導覽內容</h2><span class="card__meta">前 10 則・' + esc(ln) + '</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">播放最多的導覽內容</caption><thead><tr><th scope="col">名次</th><th scope="col" class="table__grow">導覽內容</th><th scope="col">播放</th><th scope="col">完聽率</th></tr></thead><tbody>' +
         C.top.map((x, i) => '<tr><td class="table__num">' + (i + 1) + '</td><td><a class="table__name" href="#/guides/' + x.g.id + '">' + esc(Store.guideName(x.g)) + '</a><p class="table__sub">' + esc(Store.exhibit(x.g.ex).feed.name + (Store.cur(x.g).no ? '・' + Store.cur(x.g).no : '')) + '</p></td><td class="table__num">' + UI.fmtN(x.plays) + '</td><td class="table__num">' + Math.round(x.rate * 100) + '%</td></tr>').join('') +
         '</tbody></table></div></div><div class="card__foot">' + (ga.on ? '資料來源：GA4（' + esc(ga.id) + '）・每天 06:00 更新' : 'GA4 串接已關閉，數字停在關閉前。到「外部介接與 API 金鑰」打開。') + '</div></section></div>';
@@ -409,7 +409,7 @@
           .concat([[], ['語言', '使用人次']]).concat(SP.lang === 'all' ? C.byLang.map(x => [x.name, x.n]) : [[ln, C.T.visits]])
           .concat([[], ['進入方式', '使用人次']]).concat(C.src.map(x => [x.name, x.n]))
           .concat([[], ['展覽', '開啟展覽頁次數']]).concat(C.exRows.map(x => [x.name, x.n]))
-          .concat([[], ['評論星等', '則數']]).concat(C.stars.map(x => [x.name, x.n]))
+          .concat([[], ['評分星等', '筆數']]).concat(C.stars.map(x => [x.name, x.n]))
           .concat([[], ['意見回饋類型', '則數']]).concat(C.fbt.map(x => [x.name, x.n]));
         UI.downloadCsv('統計_' + C.a + '_' + C.b + '_' + ln + '.csv', rows);
         Store.log('匯出', '統計', 'stats', '統計', [{ label: '期間', before: '', after: slash(C.a) + ' – ' + slash(C.b) }, { label: '語言', before: '', after: ln }]);

@@ -542,6 +542,7 @@ button.mpin:focus-visible{outline:2px solid var(--ink);outline-offset:4px;z-inde
 .mapsvg__area{fill:var(--brand-500);fill-opacity:.2;stroke:var(--brand-700);stroke-width:4}
 .mapsvg__dot{fill:var(--gold);stroke:var(--n-0);stroke-width:4}
 .split{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--sp-5);align-items:start}
+.split>.card+.card{margin-top:0}
 .split__sticky{position:sticky;top:calc(var(--top-h) + var(--sp-4))}
 /* 數字磚：待處理的分類與筆數，點了跳到那一段 */
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:var(--sp-3);margin-bottom:var(--sp-5)}

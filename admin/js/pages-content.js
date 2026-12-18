@@ -16,7 +16,7 @@
   const T = { open: {} };
   const href = (path, q) => '#/' + path + (q ? '?' + new URLSearchParams(q).toString() : '');
   function todoData() {
-    const exs = Store.exhibitsVisible(), guides = exs.flatMap(e => Store.guidesOf(e.id)), out = { tr: [], audio: [], alt: [], pin: [], reviews: [], feedback: [] };
+    const exs = Store.exhibitsVisible(), guides = exs.flatMap(e => Store.guidesOf(e.id)), out = { tr: [], audio: [], alt: [], pin: [], feedback: [] };
     const exName = id => Store.exhibit(id).feed.name;
     guides.forEach(g => {
       const s = Store.cur(g), name = Store.guideName(g), sub = exName(g.ex) + (s.no ? '・' + s.no : '');
@@ -44,17 +44,16 @@
       if (!p.audio.zh) out.audio.push({ name: p.name.zh, sub: '參觀前先聽', kind: '參觀前先聽', tags: tag('中文音檔', 'outline', null), to: href('pre', { focus: 'f-audio-zh' }) });
       if (!(p.alt || '').trim()) out.alt.push({ name: p.name.zh, sub: '參觀前先聽主圖', kind: '參觀前先聽', tags: tag('主圖替代文字', 'outline', null), to: href('pre', { focus: 'p-alt' }) });
     }
-    if (App.canSee('reviews')) st().reviews.filter(r => r.status === 'pending').forEach(r => out.reviews.push({ name: r.text, sub: (Store.exhibit(r.ex) ? Store.exhibit(r.ex).feed.name : '') + '・' + r.who + '・' + r.date, kind: r.stars + ' 星', tags: tag('審核中', 'warn'), to: href('reviews', { id: r.id }) }));
     if (App.canSee('feedback')) st().feedback.filter(f => !f.read).forEach(f => out.feedback.push({ name: f.text, sub: f.type + '・' + UI.fmtShort(f.at), kind: f.type, tags: tag('未讀', 'brand'), to: href('feedback', { id: f.id }) }));
     return out;
   }
-  const TODO = [['tr', '缺翻譯', 'sparkles', '外文還沒建立或還沒審核'], ['audio', '缺音檔', 'audio', '語音導覽沒有中文音檔'], ['alt', '缺替代文字', 'image', '圖片沒有替代文字，報讀軟體讀不出來'], ['pin', '位置待確認', 'pin', '觀眾在地圖上找不到'], ['reviews', '待審評論', 'message', '觀眾送出的展覽評論'], ['feedback', '未讀回饋', 'inbox', '觀眾送出的意見回饋']];
-  /* 欄名：評論、回饋放的是星等與狀態，不沿用「要補的」 */
-  const TODO_COLS = { reviews: ['評論', '星等', '狀態'], feedback: ['回饋', '類型', '狀態'] };
+  const TODO = [['tr', '缺翻譯', 'sparkles', '外文還沒建立或還沒審核'], ['audio', '缺音檔', 'audio', '語音導覽沒有中文音檔'], ['alt', '缺替代文字', 'image', '圖片沒有替代文字，報讀軟體讀不出來'], ['pin', '位置待確認', 'pin', '觀眾在地圖上找不到'], ['feedback', '未讀回饋', 'inbox', '觀眾送出的意見回饋']];
+  /* 欄名：回饋放的是類型與狀態，不沿用「要補的」 */
+  const TODO_COLS = { feedback: ['回饋', '類型', '狀態'] };
   App.page('todo', {
     route: /^todo$/, nav: 'todo',
     render() {
-      const D = todoData(), keys = TODO.filter(([k]) => (k !== 'reviews' || App.canSee('reviews')) && (k !== 'feedback' || App.canSee('feedback')));
+      const D = todoData(), keys = TODO.filter(([k]) => k !== 'feedback' || App.canSee('feedback'));
       const total = keys.reduce((n, [k]) => n + D[k].length, 0), LIMIT = 8;
       const tiles = '<div class="tiles">' + keys.map(([k, label]) => '<button type="button" class="tile' + (D[k].length ? '' : ' tile--done') + '" data-act="todo-jump" data-k="' + k + '"><span class="tile__n">' + D[k].length + '</span><span>' + esc(label) + '</span></button>').join('') + '</div>';
       const sec = ([k, label, ic, desc]) => {
@@ -155,7 +154,7 @@
   function signBody() {
     const d = SV.d, ro = SV.ro(), ex = Store.exhibit(d.ex), k = d.src.kind;
     const exOpts = Store.exhibitsVisible().filter(e => Store.can('edit', e.id) || e.id === d.ex).map(e => [e.id, e.feed.name]);
-    const unitOpts = [['', ex.units.length ? '請選擇' : '不分單元'], ['__open', '開場影片（不屬於單元）']].concat(ex.units.map(u => [u.id, u.name]));
+    const unitOpts = [['', ex.units.length ? '請選擇' : Store.ORPHAN], ['__open', '開場影片（不屬於單元）']].concat(ex.units.map(u => [u.id, u.name]));
     const basic = '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
       field('標題', input({ id: 's-title', value: d.title, bind: 'title', disabled: ro, error: signErr('s-title'), attrs: { maxlength: 60 } }), { id: 's-title', req: '上架必填', error: signErr('s-title') }) +
       '<div class="fieldrow mt-4">' + field('所屬展覽', select({ id: 's-ex', value: d.ex, bind: 'ex', disabled: ro, options: exOpts }), { id: 's-ex' }) +
@@ -186,10 +185,10 @@
   function guidePicker(ex, chosen, done) {
     const e = Store.exhibit(ex), gs = Store.guidesOf(ex), sel = new Set(chosen);
     let q = '';
-    const us = Store.unitsOf(ex), orphan = gs.some(g => Store.unitKey(g, us) === '#orphan');
-    const list = () => { const groups = [{ id: '', name: '不分單元' }].concat(us, orphan ? [{ id: '#orphan', name: Store.ORPHAN }] : []); let html = '';
+    const us = Store.unitsOf(ex);
+    const list = () => { const groups = [{ id: '', name: Store.ORPHAN }].concat(us); let html = '';
       groups.forEach(u => { const items = gs.filter(g => Store.unitKey(g, us) === u.id && (!q || Store.guideName(g).includes(q) || (Store.cur(g).no || '').includes(q))); if (!items.length) return;
-        if (us.length || orphan) html += '<p class="picklist__group">' + esc(u.name) + '</p>';
+        if (us.length) html += '<p class="picklist__group">' + esc(u.name) + '</p>';
         html += items.map(g => { const s = Store.cur(g); return '<label class="picklist__item"><input type="checkbox" value="' + g.id + '"' + (sel.has(g.id) ? ' checked' : '') + '><span><b>' + esc(Store.guideName(g)) + '</b><small>' + (s.no ? s.no + '・' : '') + (s.kind === 'voice' ? '語音導覽' : '文字導覽') + '</small></span></label>'; }).join(''); });
       return html || '<p class="picklist__item muted">沒有符合的導覽內容。</p>'; };
     UI.dialog({ title: '選擇對應的導覽內容', size: 'md',

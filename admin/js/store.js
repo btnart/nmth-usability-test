@@ -2,7 +2,7 @@
    所有寫入都經過這裡，每個寫入動作同時寫一筆異動紀錄。 */
 (function () {
   'use strict';
-  const KEY = 'nmth-admin-state-v6';
+  const KEY = 'nmth-admin-state-v7';
   const FRONT_URL = 'https://btnart.github.io/nmth-usability-test/b/';
   const SEED_TIME = '2026-12-10T09:00:00+08:00';
   const SYNC_TIME = '2026-12-17T06:00:00+08:00';
@@ -142,12 +142,11 @@
       x[1] ? role(x[1]) : { by: x[5], role: '' }));
   }
   const FAQ_CAT = { faq1: '開放時間', faq2: '館內設施', faq3: '館內設施', faq4: '館內設施', faq5: '無障礙服務', faq6: '館內設施', faq7: '無障礙服務', faq8: '交通與離館', faq9: '交通與離館' };
-  /* 評論與回饋：前臺送出的資料。審核中與未讀的是示範用的幾筆 */
+  /* 評分與回饋：前臺送出的資料。評分只有星等；未讀的回饋是示範用的幾筆 */
   function seedReviews(S) {
     const out = [];
-    Object.entries(S.reviews).forEach(([ex, list]) => list.forEach((r, i) => out.push({ id: 'rv-' + ex + '-' + i, ex, who: r[0], date: '2026/' + r[1], stars: r[2], text: r[3], status: 'public' })));
-    out.unshift({ id: 'rv-p1', ex: 'zj', who: '黃＊＊', date: '2026/12/15', stars: 5, text: '千里眼與順風耳的介紹很有趣，希望可以多一點台語版本。', status: 'pending' },
-      { id: 'rv-p2', ex: 'perm', who: 'Wu＊＊', date: '2026/12/16', stars: 2, text: '二樓有幾個點的語音播不出來，換了耳機也一樣。', status: 'pending' });
+    Object.entries(S.reviews).forEach(([ex, list]) => list.forEach((r, i) => out.push({ id: 'rv-' + ex + '-' + i, ex, who: r[0], date: '2026/' + r[1], stars: r[2] })));
+    out.unshift({ id: 'rv-p1', ex: 'zj', who: '黃＊＊', date: '2026/12/15', stars: 5 }, { id: 'rv-p2', ex: 'perm', who: 'Wu＊＊', date: '2026/12/16', stars: 2 });
     return out;
   }
   function seedFeedback() {
@@ -177,7 +176,7 @@
   function reset() { purgeOld(); Object.keys(blobs).forEach(k => { try { URL.revokeObjectURL(blobs[k]); } catch (e) {} delete blobs[k]; }); idb('readwrite', s => s.clear()); state = build(); persist(); emit(); }
 
   /* ---------- 上傳的檔案：存 IndexedDB（localStorage 放不下音檔與影片） ---------- */
-  const IDB = 'nmth-admin-media-v6';
+  const IDB = 'nmth-admin-media-v7';
   let dbp = null;
   const openDb = () => dbp || (dbp = new Promise((ok, no) => {
     if (!window.indexedDB) return no(new Error('no idb'));
@@ -243,24 +242,27 @@
 
   /* ---------- 展覽 ---------- */
   const exhibit = id => state.exhibits.find(e => e.id === id);
-  /* 單元以展覽最新的草稿為準（還沒上線的單元也算）；導覽指到的單元不在裡面＝「未分單元」 */
-  const ORPHAN = '未分單元';
+  /* 單元以展覽最新的草稿為準（還沒上線的單元也算）。沒有單元、或指到的單元已經不在的導覽，都收在「無單元」群組；
+     這個群組和單元同一層，位置記在展覽的 loose（排在第幾個單元前面） */
+  const ORPHAN = '無單元';
   const unitsOf = ex => { const e = exhibit(ex); if (!e) return []; const s = cur(e); return (s && s.units) || e.units; };
   const unitLive = (ex, uid) => { const e = exhibit(ex); return !!(e && e.units.some(x => x.id === uid)); };
   const unitName = (ex, uid) => { const e = exhibit(ex), u = e && (unitsOf(ex).find(x => x.id === uid) || e.units.find(x => x.id === uid)); return u ? u.name : ''; };
-  /* 導覽歸在哪一組：''＝不分單元、'#orphan'＝未分單元、其他＝單元 id。units 不給就用 unitsOf */
-  const unitKey = (g, units) => { const u = cur(g).unit || ''; return !u || (units || unitsOf(g.ex)).some(x => x.id === u) ? u : '#orphan'; };
-  const unitLabel = (g, units) => { const k = unitKey(g, units); return k === '' ? '不分單元' : k === '#orphan' ? ORPHAN : (units || unitsOf(g.ex)).find(x => x.id === k).name; };
-  /* 從 units 換成 next 時，會移到「未分單元」的導覽（原本有單元、換過去後不在了） */
+  /* 導覽歸在哪一組：''＝無單元（沒選單元，或單元已經不在）、其他＝單元 id。units 不給就用 unitsOf。
+     單元不在時導覽仍記著原本的單元 id，單元還原回來就會回到原單元 */
+  const unitKey = (g, units) => { const u = cur(g).unit || ''; return u && (units || unitsOf(g.ex)).some(x => x.id === u) ? u : ''; };
+  const unitLabel = (g, units) => { const k = unitKey(g, units); return k === '' ? ORPHAN : (units || unitsOf(g.ex)).find(x => x.id === k).name; };
+  /* 從 units 換成 next 時，會移到「無單元」的導覽（原本有單元、換過去後不在了） */
   /* 線上版本還在這個單元的導覽（已上架的那一版指到 uid） */
   const liveInUnit = (ex, uid) => guidesOf(ex).filter(g => { const s = g.status === 'published' && liveSnap(g); return s && s.unit === uid; });
   /* 展覽換成 next 的單元後，線上版本會指到不存在單元的導覽（只看目前線上有、next 沒有的單元） */
   const liveOrphansAfter = (ex, next) => { const e = exhibit(ex); return e.units.filter(u => !next.some(x => x.id === u.id)).flatMap(u => liveInUnit(ex, u.id).map(g => ({ g, unit: u.name }))); };
-  const orphansAfter = (ex, units, next) => guidesOf(ex).filter(g => { const k = unitKey(g, units); return k && k !== '#orphan' && !next.some(x => x.id === k); });
+  const orphansAfter = (ex, units, next) => guidesOf(ex).filter(g => { const k = unitKey(g, units); return k && !next.some(x => x.id === k); });
   /* 導覽結構（單元、順序）跟著展覽草稿走：存檔時才寫回展覽與各則導覽內容 */
-  const exStructure = rec => ({ units: clone(rec.units), order: Object.fromEntries(guidesOf(rec.id).map(g => [g.id, g.order])) });
+  const exStructure = rec => ({ units: clone(rec.units), loose: rec.loose || 0, order: Object.fromEntries(guidesOf(rec.id).map(g => [g.id, g.order])) });
   function applyStructure(rec, snap) {
     if (snap.units) rec.units = clone(snap.units);
+    if (snap.loose != null) rec.loose = snap.loose;
     if (snap.order) guidesOf(rec.id).forEach(g => { if (snap.order[g.id] != null) g.order = snap.order[g.id]; });
   }
   function saveExhibit(id, snap, mode) {
@@ -512,7 +514,7 @@
   const fmtDur = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
   function diffGuide(a, b, ex) {
     const out = [], add = (label, x, y, long) => { if ((x || '') !== (y || '')) out.push({ label, before: x || '', after: y || '', long: !!long }); };
-    const L = state.langs, un = u => (u ? unitName(ex, u) || ORPHAN : '不分單元');
+    const L = state.langs, un = u => (u ? unitName(ex, u) || ORPHAN : ORPHAN);
     L.forEach(l => add('名稱（' + l.n + '）', a.name[l.k], b.name[l.k]));
     L.forEach(l => add('內容（' + l.n + '）', a.text[l.k], b.text[l.k], true));
     FOREIGN.forEach(l => add('翻譯狀態（' + L.find(x => x.k === l).n + '）', TR_STATE[trState(a, l)].label, TR_STATE[trState(b, l)].label));
@@ -533,6 +535,7 @@
     add('主圖', fileLabel(a.hero), fileLabel(b.hero)); add('主圖替代文字', a.heroAlt, b.heroAlt); add('卡片圖', fileLabel(a.card), fileLabel(b.card));
     add('補充資料', a.extras.map(x => x.name).join('、'), b.extras.map(x => x.name).join('、'));
     if (a.units && b.units) add('單元', a.units.map(u => u.name).join('、'), b.units.map(u => u.name).join('、'));
+    if (a.units && b.units && a.loose != null && b.loose != null && a.loose !== b.loose) { const at = (o) => (o.loose >= o.units.length ? (o.units.length ? '所有單元後面' : '') : '「' + o.units[o.loose].name + '」前面'); add('「' + ORPHAN + '」的位置', at(a), at(b)); }
     if (a.order && b.order) {
       /* 只比兩邊都有的導覽：舊版本沒有的新導覽不算順序變動 */
       const both = id => guide(id) && a.order[id] != null && b.order[id] != null;
@@ -596,14 +599,7 @@
   function unlockUser(id) { const u = state.users.find(x => x.id === id); delete state.auth.lock[u.login]; state.auth.fails[u.login] = 0; log('解除鎖定', '帳號與權限', id, u.name, [{ label: '鎖定', before: '鎖定中', after: '已解除' }]); commit(); }
   function setSecurity(next, changes) { state.security = next; log('修改設定', '帳號安全', 'security', '帳號安全', changes); commit(); }
 
-  /* ---------- 評論、回饋、會員 ---------- */
-  const RV = { pending: '審核中', public: '公開', hidden: '不公開' };
-  function setReview(id, status, reason) {
-    const r = state.reviews.find(x => x.id === id), b = r.status;
-    r.status = status; r.reason = status === 'hidden' ? reason || '' : '';
-    log(status === 'public' ? (b === 'pending' ? '通過評論' : '重新公開評論') : '設為不公開', '展覽評論', id, r.who + '：' + r.text.slice(0, 16) + (r.text.length > 16 ? '…' : ''), [{ label: '狀態', before: RV[b], after: RV[status] + (reason ? '（' + reason + '）' : '') }]);
-    commit();
-  }
+  /* ---------- 回饋、會員 ---------- */
   function setRead(ids, read) {
     const list = state.feedback.filter(f => ids.includes(f.id) && f.read !== read); if (!list.length) return 0;
     list.forEach(f => { f.read = read; log(read ? '標記已讀' : '標記未讀', '意見回饋', f.id, f.type + '：' + f.text.slice(0, 16) + (f.text.length > 16 ? '…' : ''), [{ label: '狀態', before: read ? '未讀' : '已讀', after: read ? '已讀' : '未讀' }]); });
@@ -673,7 +669,7 @@
     stop, routesOfStop, saveStop, setSetting, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
     A, login, logout, setNet, lockLeft, ipNow, pwProblem, addUser, updateUser, setUserActive, resetPw, unlockUser, setSecurity, exNames,
-    RV, setReview, setRead, setFeedbackTypes, setMemberActive, setLoginMethods, setConf, maskKey, regenKey, addKey, deleteKey, importGuides, statDay, usageDay,
+    setRead, setFeedbackTypes, setMemberActive, setLoginMethods, setConf, maskKey, regenKey, addKey, deleteKey, importGuides, statDay, usageDay,
     applyStops, newStopId,
   };
 })();

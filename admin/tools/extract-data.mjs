@@ -29,7 +29,7 @@ const code = [
   block('const TRACKS = ['), block('const TRACKS_EX='),
   block('const PERM_UNITS='), block('const PERM_UNIT_TXT='), block('const PERM_GUIDE=['),
   block('const gDur='),
-  block('const PERM_NO={}', '    return out; })); })();'),
+  block('const PERM_NO={}', "  return ['gall'].concat(groups.flat()); })();"),
   block('const SIGN_EXTRA=[', '  return out; })();'),
   block('const RS_GUIDE={', '  x.guide=g?RS_GUIDE[id]'),
   block('const PERM_I18N='), block('Object.keys(PERM_I18N).forEach'),
@@ -176,9 +176,9 @@ function dict(prefix) {
   });
   return out;
 }
-const T_EN = dict('const T_EN = '), T_JA = dict('Object.assign(I18N.ja,'), T_KO = dict('Object.assign(I18N.ko,');
+const T_EN = Object.assign(dict('const T_EN = '), dict('Object.assign(T_EN,')), T_JA = dict('Object.assign(I18N.ja,'), T_KO = dict('Object.assign(I18N.ko,');
 const UI_KEYS = [['首頁', '現正展出'], ['首頁', '參觀前先聽'], ['首頁', '主題路線'], ['首頁', '常見問題'], ['首頁', '意見回饋'], ['首頁', '本日活動'], ['首頁', '繼續上次的導覽'], ['首頁', '繼續聽'],
-  ['展覽', '寫下你的評論'], ['展覽', '經館方審核後公開'], ['展覽', '審核中'], ['展覽', '全部展覽'], ['選單', '網站導覽'], ['選單', '我的收藏'], ['選單', '手語導覽'], ['地圖', '展區地圖'], ['地圖', '帶我去'],
+  ['展覽', '觀眾評分'], ['展覽', '登入後評分'], ['展覽', '你的評分'], ['展覽', '全部展覽'], ['選單', '網站導覽'], ['選單', '我的收藏'], ['選單', '手語導覽'], ['地圖', '展區地圖'], ['地圖', '帶我去'],
   ['使用說明', '使用說明'], ['使用說明', '三步驟開始你的導覽'], ['使用說明', '用地圖找路'], ['使用說明', '邊聽邊逛'], ['使用說明', '開始探索'], ['使用說明', '下次不再顯示'], ['登入', '先不登入'], ['意見回饋', '送出回饋']];
 
 /* ---- 後臺自己的示範資料（前臺沒有的：帳號、設定、會員、使用紀錄的基準） ---- */
@@ -252,7 +252,7 @@ const ADMIN = {
     { id: 'm7', who: 'LINE 使用者 陳＊＊', method: 'line', joined: '2026-12-08', last: '2026-12-16T09:58:00+08:00', active: true, fav: ['bd1'], hist: [['bd1', 80]], notes: [] },
   ],
   platform: { param: 'from=platform', bar: true, barText: '返回智慧服務平臺', back: 'https://service.nmth.gov.tw/' },
-  ga4: { on: true, id: 'G-7NMTH2026Q', events: [['page_view', '開啟頁面'], ['guide_play', '開始播放導覽'], ['guide_complete', '導覽聽完'], ['number_input', '輸入三位數編號'], ['qr_scan', '掃 QR Code 進入'], ['sign_play', '播放手語影片'], ['map_route', '使用帶我去'], ['review_submit', '送出評論'], ['feedback_submit', '送出意見回饋']] },
+  ga4: { on: true, id: 'G-7NMTH2026Q', events: [['page_view', '開啟頁面'], ['guide_play', '開始播放導覽'], ['guide_complete', '導覽聽完'], ['number_input', '輸入三位數編號'], ['qr_scan', '掃 QR Code 進入'], ['sign_play', '播放手語影片'], ['map_route', '使用帶我去'], ['review_submit', '送出評分'], ['feedback_submit', '送出意見回饋']] },
   apiKeys: [
     { id: 'k1', name: '官網資料同步', key: 'nmth_live_7Q2mK8vX4pLr9sT3F9A', scope: '讀取開放時間、今日活動、展覽基本資料', created: '2026-09-01T10:00:00+08:00', last: '2026-12-17T06:00:00+08:00' },
     { id: 'k2', name: '智慧服務平臺', key: 'nmth_live_Hc5Wn2Rk8Ld4Ty6B21C', scope: '讀取展覽與導覽內容', created: '2026-10-15T14:20:00+08:00', last: '2026-12-16T22:31:00+08:00' },
@@ -282,7 +282,7 @@ const ADMIN = {
     { id: 't4', title: '換音檔、看版本與還原', dur: 120, pages: ['guide'], steps: ['在音檔那一列按「更換」', '存檔後版本加一，在「版本紀錄」可以和前一版比對', '還原舊版會存成新的草稿，按「更新」才上線'] },
     { id: 't5', title: '在地圖上設定位置', dur: 100, pages: ['pins', 'guide', 'sign', 'route'], steps: ['導覽點位頁篩出「位置待確認」', '在清單選一筆，按「在地圖上指定」', '點地圖、拖圓點或輸入座標，按「套用位置」'] },
     { id: 't6', title: '產生與下載 QR Code', dur: 90, pages: ['qr'], steps: ['選展覽，按「產生全部展籤 QR Code」', '單張下載 PNG 或 SVG，或整批下載 ZIP', '改了編號，QR Code 會跟著換，記得先更新導覽內容再印'] },
-    { id: 't7', title: '審核觀眾評論與意見回饋', dur: 95, pages: ['reviews', 'feedback', 'members'], steps: ['評論在「待審」分頁，看過後按「通過」或「設為不公開」', '意見回饋看完按「標記已讀」', '需要整理時，篩選後匯出 CSV'] },
+    { id: 't7', title: '查看展覽評分與處理意見回饋', dur: 95, pages: ['reviews', 'feedback', 'members'], steps: ['展覽評分選展覽，看平均星等、評分人數與星等分布', '意見回饋看完按「標記已讀」', '需要整理時，篩選後匯出 CSV'] },
     { id: 't8', title: '批次匯入匯出導覽內容', dur: 140, pages: ['exhibit'], steps: ['展覽編輯頁按「匯出 CSV」，用試算表修改', '按「匯入 CSV」選檔，先看會新增與修改哪些欄位', '確認後寫成草稿，逐則檢查再更新'] },
     { id: 't9', title: '新增帳號與指定負責展覽', dur: 110, pages: ['accounts', 'audit'], steps: ['帳號與權限按「新增帳號」', '選角色；內容編輯要勾負責的展覽', '異動紀錄查得到誰在什麼時候做了什麼'] },
     { id: 't10', title: '看統計與匯出報表', dur: 85, pages: ['stats', 'usage'], steps: ['選期間與語言，數字會跟著變', '按「匯出 CSV」下載每日數字', '按「列印」可以印出或存成 PDF'] },
@@ -305,7 +305,6 @@ const ADMIN = {
     ['2026-11-05T10:15:00+08:00', 'u2', '更新', '首頁管理', 'home', '首頁管理', [['區塊順序', '參觀前先聽 3 分鐘、現正展出、本日活動', '參觀前先聽 3 分鐘、本日活動、現正展出']]],
     ['2026-11-20T15:31:00+08:00', 'u4', '匯出', '統計', 'stats', '統計', [['期間', '', '2026/11/01 – 2026/11/19']]],
     ['2026-12-01T09:00:00+08:00', 'u1', '更新', '隱私權政策與個資聲明', 'privacy', '隱私權政策與個資聲明', [['生效日期', '2026-06-01', '2026-12-01']]],
-    ['2026-12-10T17:02:00+08:00', 'u2', '通過評論', '展覽評論', 'rv-perm-0', '王＊＊：手語影片很清楚…', [['狀態', '審核中', '公開']]],
     ['2026-12-16T11:25:00+08:00', 'u3', '登入', '後臺登入', 'login', 'editor', []],
     ['2026-12-17T08:42:00+08:00', 'u1', '登入', '後臺登入', 'login', 'admin', []],
   ],

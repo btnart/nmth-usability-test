@@ -1,5 +1,5 @@
-/* 會員與回饋：會員、展覽評論審核、意見回饋；以及展覽編輯頁的批次匯入匯出。
-   評論與回饋是觀眾送來的資料，後臺只改狀態，不改內容；每次改狀態都記異動紀錄。 */
+/* 會員與回饋：會員、展覽評分、意見回饋；以及展覽編輯頁的批次匯入匯出。
+   評分與回饋是觀眾送來的資料，後臺不改內容；評分只看，回饋改狀態時記異動紀錄。 */
 (function () {
   'use strict';
   const { esc, icon, btn, tag, field, input, select, toggle, chip } = UI;
@@ -46,7 +46,7 @@
     UI.dialog({ title: '會員資料', drawer: true, body: body(),
       async onAct(a, el, c) {
         if (a !== 'mb-active') return;
-        const on = !m.active, ok = await UI.confirm({ title: on ? '恢復這個會員？' : '停用這個會員？', ok: on ? '恢復' : '停用', danger: !on, body: on ? '<p>恢復後可以再登入，收藏與歷程都還在。</p>' : '<p>停用後這個會員不能登入，也不能再寫評論。</p><p>收藏、歷程與筆記都會保留，之後可以恢復。</p>' });
+        const on = !m.active, ok = await UI.confirm({ title: on ? '恢復這個會員？' : '停用這個會員？', ok: on ? '恢復' : '停用', danger: !on, body: on ? '<p>恢復後可以再登入，收藏與歷程都還在。</p>' : '<p>停用後這個會員不能登入，也不能再評分。</p><p>收藏、歷程與筆記都會保留，之後可以恢復。</p>' });
         if (!ok) return; Store.setMemberActive(m.id, on); c.setBody(body()); App.paint(true); UI.toast(on ? '已恢復這個會員' : '已停用這個會員，資料都保留著');
       } });
   }
@@ -77,45 +77,28 @@
   });
 
   /* =====================================================================
-     展覽評論審核（F13）
+     展覽評分（F13）：觀眾在展覽頁給的星等。只有星等、沒有文字，不用審核，後臺只看
      ===================================================================== */
-  const RVS = { tab: 'pending', ex: '', target: '' };
-  const REASONS = ['不當言論', '廣告或垃圾訊息', '與展覽無關', '含個人資料', '其他'];
+  const RVS = { ex: '' };
   const rvSort = (a, b) => (a.date < b.date ? 1 : -1);
-  function rvRows() {
-    const ro = !Store.can('edit'), list = st().reviews.filter(r => r.status === RVS.tab && (!RVS.ex || r.ex === RVS.ex)).sort(rvSort);
-    if (!list.length) return '<tr class="table__empty"><td colspan="4">' + { pending: '沒有待審的評論。', public: '還沒有通過的評論。', hidden: '沒有設為不公開的評論。' }[RVS.tab] + '</td></tr>';
-    return list.map(r => '<tr id="row-' + r.id + '"' + (r.id === RVS.target ? ' class="is-target"' : '') + '><td>' + UI.stars(r.stars) + '<p class="prose mt-2">' + esc(r.text) + '</p><p class="table__sub mt-2">' + esc(r.who) + '・' + esc(r.date) + (r.status === 'hidden' && r.reason ? '・' + esc(r.reason) : '') + '</p></td>' +
-      '<td>' + esc(exName(r.ex)) + '</td><td>' + tag(Store.RV[r.status], r.status === 'pending' ? 'warn' : r.status === 'public' ? 'ok' : 'outline') + '</td>' +
-      '<td class="table__act">' + (ro ? '' : r.status === 'pending' ? btn('通過', { sm: true, icon: 'check', act: 'rv-ok', data: { id: r.id }, attrs: { 'aria-label': '通過 ' + r.who + ' 的評論' } }) + btn('設為不公開', { variant: 'ghost', sm: true, act: 'rv-hide', data: { id: r.id }, attrs: { 'aria-label': '把 ' + r.who + ' 的評論設為不公開' } })
-        : r.status === 'public' ? btn('設為不公開', { variant: 'ghost', sm: true, act: 'rv-hide', data: { id: r.id }, attrs: { 'aria-label': '把 ' + r.who + ' 的評論設為不公開' } }) : btn('重新公開', { variant: 'ghost', sm: true, act: 'rv-ok', data: { id: r.id }, attrs: { 'aria-label': '重新公開 ' + r.who + ' 的評論' } })) + '</td></tr>').join('');
-  }
-  function hideDialog(r, done) {
-    let pick = REASONS[0];
-    UI.dialog({ title: '把這則評論設為不公開？', body: '<p class="prose">' + esc(r.text) + '</p><p class="small muted mt-2">' + esc(r.who) + '・' + esc(exName(r.ex)) + '</p>' +
-      '<p class="field__label mt-4" id="rh-l">原因</p><div class="picklist mt-2" role="radiogroup" aria-labelledby="rh-l">' + REASONS.map((x, i) => '<label class="picklist__item"><input type="radio" name="rh" value="' + esc(x) + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + esc(x) + '</b></span></label>').join('') + '</div>' +
-      '<p class="small muted mt-3">觀眾看不到這則評論，寫評論的人會看到「未公開」。之後可以在「不公開」分頁重新公開。</p>',
-      foot: btn('取消', { act: 'dlg-close' }) + btn('設為不公開', { variant: 'primary', act: 'ok' }),
-      onMount(root) { root.addEventListener('change', e => { if (e.target.name === 'rh') pick = e.target.value; }); },
-      onAct(a, el, c) { if (a !== 'ok') return; c.close(); done(pick); } });
-  }
+  const rvAvg = l => (l.length ? (Math.round(l.reduce((t, r) => t + r.stars, 0) / l.length * 10) / 10).toFixed(1) : '');
   App.page('reviews', {
     route: /^reviews$/, nav: 'reviews',
-    enter(ctx) { RVS.target = ctx.query.id || ''; const r = RVS.target && st().reviews.find(x => x.id === RVS.target); if (r) { RVS.tab = r.status; RVS.ex = ''; revealRow(r.id); } },
     preview: () => (RVS.ex ? { go: 'ex:' + RVS.ex, label: exName(RVS.ex) } : { label: '首頁' }),
     render() {
-      const n = k => st().reviews.filter(r => r.status === k && (!RVS.ex || r.ex === RVS.ex)).length;
-      return '<div class="page">' + listHead('會員與回饋', '展覽評論審核') + roNote() +
-        UI.tabs([{ k: 'pending', label: '待審', extra: tag(String(n('pending')), n('pending') ? 'warn' : 'outline', null) }, { k: 'public', label: '已通過', extra: tag(String(n('public')), 'outline', null) }, { k: 'hidden', label: '不公開', extra: tag(String(n('hidden')), 'outline', null) }], RVS.tab, 'rvtab', { label: '評論狀態' }) +
-        '<div class="toolbar">' + select({ id: 'rv-ex', label: '展覽', value: RVS.ex, act: 'rv-ex', options: [['', '全部展覽']].concat(st().exhibits.map(e => [e.id, e.feed.name])) }) + '<span class="toolbar__grow"></span><span class="small muted">通過之後，觀眾在展覽頁的「觀眾評論」看得到</span></div>' +
-        '<div class="card" role="tabpanel" aria-labelledby="tab-rvtab-' + RVS.tab + '"><div class="tablewrap"><table class="table"><caption class="sr-only">評論</caption><thead><tr><th scope="col" class="table__grow">評論</th><th scope="col">展覽</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' + rvRows() + '</tbody></table></div></div></div>';
+      const all = st().reviews, list = all.filter(r => !RVS.ex || r.ex === RVS.ex).sort(rvSort);
+      const exRows = st().exhibits.filter(e => !RVS.ex || e.id === RVS.ex).map(e => { const l = all.filter(r => r.ex === e.id);
+        return '<tr><td><span class="table__name">' + esc(e.feed.name) + '</span></td><td class="nowrap">' + (l.length ? UI.stars(Math.round(rvAvg(l))) + ' <span class="strong">' + rvAvg(l) + '</span>' : '<span class="muted">還沒有人評分</span>') + '</td><td class="nowrap">' + l.length + ' 人</td></tr>'; }).join('');
+      const dist = [5, 4, 3, 2, 1].map(s => ({ name: s + ' 星', n: list.filter(r => r.stars === s).length }));
+      const rows = list.length ? list.map(r => '<tr><td class="nowrap">' + esc(r.who) + '</td><td>' + esc(exName(r.ex)) + '</td><td class="nowrap">' + UI.stars(r.stars) + '</td><td class="nowrap">' + esc(r.date) + '</td></tr>').join('')
+        : '<tr class="table__empty"><td colspan="4">還沒有人評分。</td></tr>';
+      return '<div class="page">' + listHead('會員與回饋', '展覽評分') +
+        '<div class="toolbar">' + select({ id: 'rv-ex', label: '展覽', value: RVS.ex, act: 'rv-ex', options: [['', '全部展覽']].concat(st().exhibits.map(e => [e.id, e.feed.name])) }) + '<span class="toolbar__grow"></span><span class="small muted">觀眾登入後在展覽頁評分，送出就會計入平均</span></div>' +
+        '<div class="split"><section class="card"><div class="card__head"><h2 class="card__title">平均星等</h2><span class="card__meta">' + list.length + ' 人評分</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">各展覽的平均星等</caption><thead><tr><th scope="col" class="table__grow">展覽</th><th scope="col">平均星等</th><th scope="col">評分人數</th></tr></thead><tbody>' + exRows + '</tbody></table></div></div></section>' +
+        '<section class="card"><div class="card__head"><h2 class="card__title">星等分布</h2></div><div class="card__body">' + (list.length ? UI.barList(dist, { gold: true }) : '<p class="muted">還沒有人評分。</p>') + '</div></section></div>' +
+        '<section class="card mt-4"><div class="card__head"><h2 class="card__title">評分紀錄</h2><span class="card__meta">新的在前</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">評分紀錄</caption><thead><tr><th scope="col">會員</th><th scope="col" class="table__grow">展覽</th><th scope="col">星等</th><th scope="col">日期</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></section></div>';
     },
-    acts: {
-      rvtab(el) { RVS.tab = el.dataset.k; RVS.target = ''; App.paint(true); const t = document.getElementById('tab-rvtab-' + RVS.tab); if (t) t.focus(); },
-      'rv-ex'(el) { RVS.ex = el.value; App.paint(true); },
-      'rv-ok'(el) { const r = st().reviews.find(x => x.id === el.dataset.id), was = r.status; Store.setReview(r.id, 'public'); App.paint(true); UI.toast(was === 'pending' ? '已通過，觀眾現在看得到這則評論' : '已重新公開', { action: { label: '復原', fn: () => { Store.setReview(r.id, was); App.paint(true); } } }); const t = document.getElementById('tab-rvtab-' + RVS.tab); if (t) t.focus(); },
-      'rv-hide'(el) { const r = st().reviews.find(x => x.id === el.dataset.id); hideDialog(r, reason => { Store.setReview(r.id, 'hidden', reason); App.paint(true); UI.toast('已設為不公開（' + reason + '）'); const t = document.getElementById('tab-rvtab-' + RVS.tab); if (t) t.focus(); }); },
-    },
+    acts: { 'rv-ex'(el) { RVS.ex = el.value; App.paint(true); const s = document.getElementById('rv-ex'); if (s) s.focus(); } },
   });
 
   /* =====================================================================
@@ -208,8 +191,8 @@
     const head = data[0].map(h => h.trim()), idx = {};
     head.forEach((h, i) => { const c = COLS.find(x => x[1] === h || x[0] === h); if (c) idx[c[0]] = i; else if (h) warns.push('不認得的欄位「' + h + '」，這一欄會略過。'); });
     if (idx.id == null || idx['name.zh'] == null) return { errors: ['第 1 列要有「識別碼」和「名稱（繁體中文）」兩欄。請用「匯出 CSV」下載的檔案修改。'], warns, plan, rows };
-    /* 單元以展覽最新的草稿為準；「未分單元」是保留字：原本就是未分單元的維持原樣，其他視為不指定單元。draftUnits＝編輯頁上還沒存檔的單元 */
-    const seenNo = {}, units = { '': '', 不分單元: '' }; Store.unitsOf(ex).forEach(u => { units[u.name] = u.id; });
+    /* 單元以展覽最新的草稿為準；「無單元」是保留字（舊檔的「不分單元」「未分單元」也認）：原本就在無單元群組的維持原樣。draftUnits＝編輯頁上還沒存檔的單元 */
+    const seenNo = {}, units = { '': '', [Store.ORPHAN]: '', 不分單元: '', 未分單元: '' }; Store.unitsOf(ex).forEach(u => { units[u.name] = u.id; });
     data.slice(1).forEach((r, i) => {
       const line = i + 2, val = k => (idx[k] == null ? null : (r[idx[k]] || '').trim()), id = val('id');
       const rec = id ? Store.guide(id) : null;
@@ -223,10 +206,9 @@
       const kind = val('kind');
       if (kind != null && kind !== '') { const kk = Object.keys(KIND).find(x => KIND[x] === kind); if (!kk) { errors.push('第 ' + line + ' 列：導覽類型要填「語音」或「文字」，現在是「' + kind + '」。'); return; } if (snap.kind !== kk) { lab.push({ label: '導覽類型', before: KIND[snap.kind], after: kind }); snap.kind = kk; } }
       let un = val('unit');
-      if (un === Store.ORPHAN && rec && Store.unitKey(rec) === '#orphan') { /* 維持原樣 */ }
+      if (un != null && units[un] === '' && rec && Store.unitKey(rec) === '') { /* 維持原樣：單元已經不在的導覽仍記著原本的單元 */ }
       else if (un != null) {
-        if (un === Store.ORPHAN) un = '';
-        if (!(un in units)) { errors.push('第 ' + line + ' 列：' + ((draftUnits || []).some(u => u.name === un) ? '「' + un + '」這個單元還沒存檔，請先存草稿再匯入。' : '這檔展覽沒有「' + un + '」這個單元。')); return; } if ((snap.unit || '') !== units[un]) { lab.push({ label: '所屬單元', before: snap.unit ? Store.unitName(ex, snap.unit) || Store.ORPHAN : '不分單元', after: un || '不分單元' }); snap.unit = units[un]; } }
+        if (!(un in units)) { errors.push('第 ' + line + ' 列：' + ((draftUnits || []).some(u => u.name === un) ? '「' + un + '」這個單元還沒存檔，請先存草稿再匯入。' : '這檔展覽沒有「' + un + '」這個單元。')); return; } if ((snap.unit || '') !== units[un]) { lab.push({ label: '所屬單元', before: snap.unit ? Store.unitName(ex, snap.unit) || Store.ORPHAN : Store.ORPHAN, after: units[un] ? un : Store.ORPHAN }); snap.unit = units[un]; } }
       const fl = val('floor');
       if (fl != null && fl !== '') { if (!/^(1F|2F|4F)$/.test(fl)) { errors.push('第 ' + line + ' 列：樓層要填 1F、2F 或 4F。'); return; } if (snap.floor !== fl) { lab.push({ label: '樓層', before: snap.floor, after: fl }); snap.floor = fl; } }
       const no = val('no');

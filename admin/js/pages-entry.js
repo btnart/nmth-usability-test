@@ -314,6 +314,9 @@
     return Store.guidesOf(ex).map(g => ({ g, s: Store.cur(g), live: Store.liveSnap(g) })).filter(x => x.s.kind === 'voice' && /^\d{3}$/.test(x.s.no) && (all || x.g.status === 'published')).sort((a, b) => a.s.no.localeCompare(b.s.no));
   }
   const capOf = x => x.s.no + '　' + Store.guideName(x.g);
+  /* 手語影片：每支已上架的影片一張，連結用影片代碼（館方影片序號）；掃了直接播那一支 */
+  const signItems = () => st().signs.filter(s => s.status === 'published' && Store.exhibitsVisible().some(e => e.id === Store.cur(s).ex)).sort((a, b) => a.order - b.order)
+    .map(s => { const code = s.id.replace(/^sv/, ''), title = Store.cur(s).title || '未命名的手語影片'; return { code, title, url: link('sign:' + code), file: '手語影片_' + code + '_' + safe(title), cap: (/^\d+$/.test(code) ? code + '　' : '') + title }; });
   function qrCard(o) {
     return '<div class="qrcard"><img class="qrcard__img" src="' + svgUrl(o.url) + '" alt="' + esc(o.title) + ' 的 QR Code，連到 ' + esc(o.url) + '" width="180" height="180">' +
       '<p class="qrcard__title">' + (o.no ? '<span class="table__no">' + esc(o.no) + '</span>' : '') + '<span>' + esc(o.title) + '</span></p>' + (o.tags ? '<div class="tags">' + o.tags + '</div>' : '') +
@@ -337,8 +340,12 @@
             tags: (x.g.status !== 'published' ? tag(Store.STATUS[Store.statusOf(x.g)].label, Store.STATUS[Store.statusOf(x.g)].tag) : '') + (x.live && x.live.no !== x.s.no ? tag('新編號尚未上線', 'warn') : '') })).join('') + '</div>');
     }
     if (Q.tab === 'entry') return '<p class="small muted">每檔展覽一張，貼在展場入口。觀眾掃了直接開這檔展覽的頁面。</p><div class="qrgrid mt-3">' + exs.map(e => qrCard({ url: link('ex:' + e.id), title: e.feed.name, file: '展場入口_' + safe(e.feed.name), tags: e.status !== 'published' ? tag(Store.STATUS[Store.statusOf(e)].label, Store.STATUS[Store.statusOf(e)].tag) : '' })).join('') + '</div>';
+    if (Q.tab === 'signs') { const items = signItems();
+      return items.length ? '<div class="toolbar"><span class="small muted">' + items.length + ' 張・每支已上架的手語影片一張，貼在對應的展區。觀眾掃了直接播那一支。</span><span class="toolbar__grow"></span>' + btn('整批下載 ZIP（' + items.length + ' 張）', { icon: 'download', act: 'qr-zip', busy: Q.zip }) + '</div><div class="qrgrid mt-3">' +
+        items.map(x => qrCard({ url: x.url, no: /^\d+$/.test(x.code) ? x.code : '', title: x.title, cap: x.cap, file: x.file })).join('') + '</div>'
+        : '<div class="card">' + UI.empty({ icon: 'qr', title: '還沒有已上架的手語影片', desc: '手語影片上架後，這裡會出現每支影片的 QR Code。' }) + '</div>'; }
     if (Q.tab === 'system') return qrHero({ title: '系統入口', meta: '館內海報、摺頁、售票口', url: link(''), file: '系統入口', desc: '掃了先到語言選擇，再進首頁。' }) +
-      qrHero({ title: '手語專用', meta: '無障礙服務臺、手語導覽標示', url: link('sign'), file: '手語專用', desc: '掃了直接進手語導覽。外文介面的觀眾會先被問要不要切換成中文，因為手語影片只在中文介面提供。' });
+      qrHero({ title: '手語專用', meta: '無障礙服務臺、手語導覽標示', url: link('sign'), file: '手語專用', desc: '掃了直接開到手語導覽的介紹頁。外文介面的觀眾會先被問要不要切換成中文，因為手語影片只在中文介面提供。要直接播某一支影片，用「手語影片」分頁的 QR Code。' });
     const rows = [['系統入口', link('')], ['參觀前先聽', link('pre')], ['手語導覽', link('sign')]].concat(exs.map(e => [e.feed.name, link('ex:' + e.id)]));
     return '<section class="card"><div class="card__head"><h2 class="card__title">官網用連結</h2><span class="card__meta">貼在官網的按鈕或文章裡，點了不經過語言選擇，直接開到對應畫面</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">官網用連結</caption><thead><tr><th scope="col">用途</th><th scope="col">連結</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' +
       rows.map(([k, u]) => '<tr><td class="nowrap"><span class="table__name">' + esc(k) + '</span></td><td><span class="qrcard__url">' + esc(u) + '</span></td><td class="table__act">' + btn('複製 ' + k + ' 的連結', { variant: 'ghost', sm: true, icon: 'copy', act: 'qr-copy', data: { url: u } }).replace('<span>複製 ' + esc(k) + ' 的連結</span>', '<span>複製</span>') + '</td></tr>').join('') + '</tbody></table></div></div></section>';
@@ -346,7 +353,7 @@
   App.page('qr', {
     route: /^qr$/, nav: 'qr',
     enter() { if (libState !== 'ok') loadLibs().then(() => { if (App.ctx.id === 'qr') App.paint(true); }); },
-    preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'pt:' + labelItems(Q.ex, Q.all)[0].s.no, label: '展籤：' + Store.guideName(labelItems(Q.ex, Q.all)[0].g) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : { label: '首頁' }),
+    preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'pt:' + labelItems(Q.ex, Q.all)[0].s.no, label: '展籤：' + Store.guideName(labelItems(Q.ex, Q.all)[0].g) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : Q.tab === 'signs' && signItems()[0] ? { go: 'sign:' + signItems()[0].code, label: '手語影片：' + signItems()[0].title } : Q.tab === 'system' ? { go: 'sign', label: '手語導覽' } : { label: '首頁' }),
     render() {
       const canSet = Store.can('structure') && Store.role() !== 'editor' && Store.role() !== 'viewer';
       const head = listHead('首頁與進站', 'QR Code 與連結');
@@ -356,7 +363,7 @@
       let body;
       if (libState === 'error') body = UI.notice({ kind: 'error', title: '產生 QR Code 的工具沒有載入', text: '可能是網路中斷。連上網路後再試一次。', action: btn('再試一次', { sm: true, icon: 'refresh', act: 'qr-retry' }) });
       else if (libState !== 'ok') body = '<div class="card"><div class="loading" role="status"><span class="spinner"></span><span>正在準備 QR Code…</span></div></div>';
-      else body = UI.tabs([{ k: 'labels', label: '展籤' }, { k: 'entry', label: '展場入口' }, { k: 'system', label: '系統入口與手語專用' }, { k: 'links', label: '官網用連結' }], Q.tab, 'qtab', { label: 'QR Code 種類' }) + '<div role="tabpanel" aria-labelledby="tab-qtab-' + Q.tab + '">' + qrTab() + '</div>';
+      else body = UI.tabs([{ k: 'labels', label: '展籤' }, { k: 'entry', label: '展場入口' }, { k: 'signs', label: '手語影片' }, { k: 'system', label: '系統入口與手語專用' }, { k: 'links', label: '官網用連結' }], Q.tab, 'qtab', { label: 'QR Code 種類' }) + '<div role="tabpanel" aria-labelledby="tab-qtab-' + Q.tab + '">' + qrTab() + '</div>';
       return '<div class="page">' + head + body + '<div class="mt-5">' + setting + '</div></div>';
     },
     acts: {
@@ -370,6 +377,13 @@
       async 'qr-copy'(el) { try { await navigator.clipboard.writeText(el.dataset.url); UI.toast('已複製連結'); } catch (e) { UI.toast('沒辦法複製，請手動選取連結', { kind: 'error' }); } },
       async 'qr-zip'() {
         if (Q.zip) return; Q.zip = true; App.paint(true);
+        if (Q.tab === 'signs') {
+          const zs = new window.JSZip(), list = signItems();
+          for (const x of list) { zs.file(x.file + '.png', await qrPng(x.url, 900, x.cap)); zs.file(x.file + '.svg', qrSvg(x.url, x.cap)); }
+          zs.file('連結清單.csv', '\ufeff影片代碼,名稱,連結\n' + list.map(x => x.code + ',"' + x.title.replace(/"/g, '""') + '",' + x.url).join('\n'));
+          download(await zs.generateAsync({ type: 'blob' }), '手語影片_QRCode.zip');
+          Q.zip = false; if (App.ctx.id === 'qr') App.paint(true); UI.toast('已下載 ' + list.length + ' 張手語影片 QR Code（PNG＋SVG）'); return;
+        }
         const ex = Store.exhibit(Q.ex), zip = new window.JSZip(), items = labelItems(Q.ex, Q.all);
         for (const x of items) { const f = '展籤_' + x.s.no + '_' + safe(Store.guideName(x.g)), u = link('pt:' + x.s.no); zip.file(f + '.png', await qrPng(u, 900, capOf(x))); zip.file(f + '.svg', qrSvg(u, capOf(x))); }
         zip.file('連結清單.csv', '﻿編號,名稱,連結\n' + items.map(x => x.s.no + ',"' + Store.guideName(x.g).replace(/"/g, '""') + '",' + link('pt:' + x.s.no)).join('\n'));

@@ -140,7 +140,7 @@
     '<div class="sg-cols">' + box(UI.mapView(MAP, PINS, { sel: 'a', act: 'sg-none' }) + '<div class="mt-3">' + UI.legend([['guide', '導覽內容'], ['sign', '手語影片'], ['stop', '路線站點'], ['place', '設施'], ['guide', '位置待確認', true]]) + '</div>') +
     box(UI.mapView(MAP, [{ id: 'l', x: 1250, y: 507, kind: 'place', label: '展名標籤' }, { id: 'n', x: 1172, y: 511, kind: 'stop', label: '入口' }], { shapes: [{ points: '887,507 1457,507 1457,738 887,738' }] }) + '<div class="mt-3">' + UI.legend([['place', '展名標籤'], ['stop', '展室入口']]) + '</div>') + '</div>');
   sec('tiles', '元件', '數字磚', '待處理的分類與筆數。點一下跳到那一段；數字是 0 時變成綠色。',
-    '<div class="tiles"><button type="button" class="tile"><span class="tile__n">12</span><span>缺翻譯</span></button><button type="button" class="tile is-hover"><span class="tile__n">3</span><span>缺音檔（hover）</span></button><button type="button" class="tile tile--done"><span class="tile__n">0</span><span>待審評論（完成）</span></button></div>');
+    '<div class="tiles"><button type="button" class="tile"><span class="tile__n">12</span><span>缺翻譯</span></button><button type="button" class="tile is-hover"><span class="tile__n">3</span><span>缺音檔（hover）</span></button><button type="button" class="tile tile--done"><span class="tile__n">0</span><span>未讀回饋（完成）</span></button></div>');
   sec('picklist', '元件', '勾選清單', '在對話框裡從很多筆中挑一筆或多筆。分組標題固定在上方，選取的列整列變色。',
     '<div class="sg-cols">' + box('<div class="picklist"><p class="picklist__group">第一單元</p><label class="picklist__item"><input type="checkbox" checked><span><b>海濱神姑：海口女巫的天后之路</b><small>803・語音導覽</small></span></label><label class="picklist__item is-hover"><input type="checkbox"><span><b>千里眼與順風耳（hover）</b><small>804・語音導覽</small></span></label><label class="picklist__item"><input type="checkbox" disabled><span><b>不能選的項目</b><small>文字導覽</small></span></label></div>') +
     box('<div class="picklist" role="radiogroup" aria-label="範例"><label class="picklist__item"><input type="radio" name="sg-pk" checked><span><b>臺灣原住民族</b><small>第一單元・也在 臺灣的故事 精華路線</small></span></label><label class="picklist__item"><input type="radio" name="sg-pk"><span><b>大航海時代</b><small>第二單元</small></span></label></div>') + '</div>');
@@ -196,9 +196,9 @@
     '<div class="stats">' + UI.stat('使用人次', '19,469', '26 個開館日・平均每天 749') + UI.stat('完聽率', '64%', '播放到最後的比例') + UI.stat('本月問答額度', '42%', '1,260 / 3,000 次') + '</div>');
   sec('chart-col', '數字與圖表', '直條圖', 'inline SVG，不載圖表函式庫。滑過每一條看日期與數字；休館日畫成灰色細線。期間超過兩個月自動改成每週。',
     '<div class="card"><div class="card__body">' + UI.colChart({ title: '每日使用人次', labels: sgDays.map(d => '2026/' + d), short: sgDays, values: [0, 640, 590, 610, 1180, 1230, 0], off: [true, false, false, false, false, false, true] }) + '</div></div>');
-  sec('chart-bar', '數字與圖表', '橫條清單', '比較幾個項目的多寡。名稱太長會截斷，滑過看全名；金色用在和展覽、評論有關的數字。',
+  sec('chart-bar', '數字與圖表', '橫條清單', '比較幾個項目的多寡。名稱太長會截斷，滑過看全名；金色用在和展覽、評分有關的數字。',
     '<div class="split"><div class="card"><div class="card__body">' + UI.barList([{ name: '繁體中文', n: 13865 }, { name: 'English', n: 2918 }, { name: '日本語', n: 1749 }]) + '</div></div><div class="card"><div class="card__body">' + UI.barList([{ name: '5 星', n: 12 }, { name: '4 星', n: 5 }, { name: '3 星', n: 1 }], { gold: true }) + '</div></div></div>');
-  sec('stars', '數字與圖表', '星等', '評論的星等，報讀軟體念「4 顆星」。', UI.stars(4) + '　' + UI.stars(2));
+  sec('stars', '數字與圖表', '星等', '評分的星等，報讀軟體念「4 顆星」。', UI.stars(4) + '　' + UI.stars(2));
   sec('row-detail', '表格', '可展開的列', '異動紀錄的異動前後、意見回饋的全文。按鈕的箭頭轉向表示展開；從待處理點進來的那一列用金色標出。',
     '<div class="card"><div class="tablewrap"><table class="table"><thead><tr><th>時間</th><th class="table__grow">對象</th><th></th></tr></thead><tbody>' +
     '<tr class="is-target"><td class="table__num">2026/12/16 14:20</td><td><span class="table__name">海濱神姑：海口女巫的天后之路</span><p class="table__sub">導覽內容</p></td><td class="table__act"><button type="button" class="btn btn--ghost btn--sm rowtoggle" aria-expanded="true">' + icon('chevron-right', 'ic--sm') + '<span>異動 1 項</span></button></td></tr>' +
@@ -214,7 +214,7 @@
     '<p class="login__demo"><span>示範情境：目前從館內網路連線</span><button type="button" class="linkbtn">改成從館外連線</button></p></div></div>');
   sec('howto', '浮層', '教學短片清單', '頂列「教學短片」打開的抽屜。和目前這一頁有關的排最前面、預設展開文字版步驟。',
     '<div class="card">' + '<details class="howto" open><summary class="howto__head">' + icon('video') + '<span class="howto__title">新增一則語音導覽並上架</span>' + tag('這一頁', 'brand', null) + '<span class="howto__dur">3:30</span></summary><div class="howto__body"><p class="small muted">文字版步驟</p><ol class="steps"><li>展覽列表選一檔展覽，按「新增導覽內容」</li><li>先存草稿；右側檢核都打勾後按「上架」</li></ol></div></details>' +
-    '<details class="howto"><summary class="howto__head">' + icon('video') + '<span class="howto__title">審核觀眾評論與意見回饋</span><span class="howto__dur">1:35</span></summary><div class="howto__body"></div></details></div>');
+    '<details class="howto"><summary class="howto__head">' + icon('video') + '<span class="howto__title">查看展覽評分與處理意見回饋</span><span class="howto__dur">1:35</span></summary><div class="howto__body"></div></details></div>');
   sec('keybox', '表單', '金鑰', '平常只顯示遮罩；剛產生時完整顯示一次並附「複製」。', '<div class="stack stack--sm"><span class="mono">nmth_live_••••••••F9A</span><div class="keybox"><span class="mono">nmth_live_7Q2mK8vX4pLr9sT3F9A</span>' + btn('複製', { sm: true, icon: 'copy' }) + '</div></div>');
 
   /* ---------- 組頁 ---------- */

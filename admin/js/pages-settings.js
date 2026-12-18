@@ -134,7 +134,7 @@
   /* =====================================================================
      隱私權政策與個資聲明
      ===================================================================== */
-  const PV_FIELDS = [{ k: 'name', label: '標題', max: 40, req: '上架必填' }, { k: 'intro', label: '個資蒐集聲明', tall: true, req: '上架必填', hint: '會員登入、送出評論與意見回饋前顯示的一段話。' }, { k: 'text', label: '隱私權政策', tall: true, req: '上架必填' }];
+  const PV_FIELDS = [{ k: 'name', label: '標題', max: 40, req: '上架必填' }, { k: 'intro', label: '個資蒐集聲明', tall: true, req: '上架必填', hint: '會員登入、送出評分與意見回饋前顯示的一段話。' }, { k: 'text', label: '隱私權政策', tall: true, req: '上架必填' }];
   const REQ = [['必填', '必填'], ['選填', '選填']];
   const PV = Editor({ kind: 'doc', key: 'privacy', noUnpublish: true, title: () => '隱私權政策與個資聲明', crumbs: () => [{ label: '全站設定' }, { label: '隱私權政策與個資聲明' }], what: '新的隱私權政策',
     diff: diffBy([].concat(mlRows('name', '標題'), mlRows('intro', '個資蒐集聲明', true), mlRows('text', '隱私權政策', true), trRows(), [['公告日期', s => s.date], ['蒐集的個資項目', s => s.items.map(x => x.item + '（' + x.req + '）：' + x.purpose + '・保存 ' + x.keep)]])),

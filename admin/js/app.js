@@ -11,7 +11,7 @@
     { group: '首頁與進站', icon: 'home', items: [['home', '首頁管理'], ['hours', '開放時間與休館日'], ['pre', '參觀前先聽'], ['events', '今日活動'], ['faq', '常見問題'], ['qr', 'QR Code 與連結']] },
     { group: '展覽與導覽內容', icon: 'layers', items: [['exhibits', '展覽列表'], ['signs', '手語影片'], ['routes', '主題路線']] },
     { group: '地圖與點位', icon: 'map', items: [['maps', '樓層底圖與展室'], ['pins', '導覽點位'], ['places', '設施點位'], ['paths', '路徑'], ['site', '園區與離館交通']] },
-    { group: '會員與回饋', icon: 'message', items: [['members', '會員'], ['reviews', '展覽評論審核'], ['feedback', '意見回饋']] },
+    { group: '會員與回饋', icon: 'message', items: [['members', '會員'], ['reviews', '展覽評分'], ['feedback', '意見回饋']] },
     { group: '全站設定', icon: 'sliders', items: [['i18n', '介面語言與翻譯'], ['offline', '離線預載'], ['privacy', '隱私權政策與個資聲明'], ['api', '外部介接與 API 金鑰']] },
     { group: 'AI 知識庫', icon: 'sparkles', items: [['ai', 'AI 知識庫設定'], ['usage', 'AI 與翻譯使用量']] },
     { group: '系統管理', icon: 'shield', items: [['accounts', '帳號與權限'], ['audit', '異動紀錄'], ['stats', '統計']] },
