@@ -1,0 +1,636 @@
+/* 展覽與導覽內容：展覽列表、展覽編輯、導覽內容編輯。
+   導覽內容編輯是其他編輯頁的範本：頁首固定一列（狀態＋存草稿＋唯一主要按鈕）、右側上架檢核、版本在抽屜。 */
+(function () {
+  'use strict';
+  const { esc, icon, btn, tag, field, input, textarea, select, toggle, seg, chip } = UI;
+  const st = () => Store.state;
+  const OFFICIAL = 'https://www.nmth.gov.tw/';
+  const langName = k => st().langs.find(l => l.k === k).n;
+  const statusTag = rec => { const s = Store.STATUS[Store.statusOf(rec)]; return tag(s.label, s.tag); };
+  const setPath = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+  const ISSUE_KEYS = ['audio', 'tr', 'alt', 'pin'];
+  const countIssues = list => { const c = { audio: 0, tr: 0, alt: 0, pin: 0 }; list.forEach(g => { const i = Store.guideIssues(g); ISSUE_KEYS.forEach(k => { if (i[k]) c[k]++; }); }); return c; };
+  const issueChips = (counts, cur) => ISSUE_KEYS.map(k => chip(Store.ISSUE[k], cur === k, { act: 'issue', data: { k }, n: counts[k] })).join('');
+
+  /* =====================================================================
+     共用：編輯頁頁首、版本紀錄、比對
+     ===================================================================== */
+  /* o：crumbs、title、rec（新增時為 null）、dirty、extraTags、canEdit、canPublish */
+  function editHead(o) {
+    const rec = o.rec, status = rec ? Store.statusOf(rec) : 'draft', live = rec && rec.status === 'published';
+    const v = rec && rec.versions[rec.versions.length - 1];
+    const clean = !o.dirty && status === 'published';
+    const state = o.dirty ? '<span class="savestate savestate--dirty" role="status">' + icon('alert-circle', 'ic--sm') + '有未儲存的修改</span>'
+      : !rec ? '' : '<span class="savestate" role="status">' + icon('check', 'ic--sm') + (status === 'changed' ? '草稿已儲存，尚未上線' : status === 'published' ? '線上內容已是最新' : '已儲存') + '</span>';
+    return '<div class="pagehead__main">' + UI.crumb(o.crumbs) +
+      '<div class="pagehead__title"><h1>' + esc(o.title) + '</h1>' + (rec ? statusTag(rec) : tag('尚未儲存', 'outline')) + (o.extraTags || '') + '</div>' +
+      '<p class="pagehead__desc">' + (v ? (o.desc ? esc(o.desc) + '・' : '') + '第 ' + v.n + ' 版・' + UI.fmtShort(v.at) + ' ' + esc(v.by) + ' ' + esc(v.action) : (o.blankDesc || '填好名稱就可以先存草稿，其他欄位之後再補。')) + '</p></div>' +
+      '<div class="pagehead__actions">' + state +
+      (rec ? btn('版本紀錄', { variant: 'ghost', icon: 'history', act: 'versions' }) : '') +
+      (o.canEdit ? '<span class="divider-v" aria-hidden="true"></span>' +
+        (live && o.canPublish && !o.noUnpublish ? btn('下架', { act: 'unpublish' }) : '') +
+        btn('存草稿', { act: 'save-draft', disabled: !o.dirty }) +
+        (o.canPublish ? btn(live ? '更新' : '上架', { variant: 'primary', act: 'publish', disabled: clean }) : '') : '') + '</div>';
+  }
+  const readonlyNote = ex => (Store.can('edit', ex) ? '' : UI.notice({ text: '目前的身分是「' + Store.ROLES[Store.role()].name + '」，只能查看。需要編輯請洽系統管理員 ' + Store.adminContact() + '。' }));
+
+  /* 句子層級的文字比對：回傳 [before HTML, after HTML] */
+  function textDiff(a, b) {
+    const split = s => (s || '').match(/[^。！？!?\n.]+[。！？!?\n.]*|[。！？!?\n.]+/g) || [];
+    const x = split(a), y = split(b), n = x.length, m = y.length, t = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+    let i = 0, j = 0, A = '', B = '';
+    while (i < n || j < m) {
+      if (i < n && j < m && x[i] === y[j]) { A += esc(x[i]); B += esc(y[j]); i++; j++; }
+      else if (j < m && (i === n || t[i][j + 1] >= t[i + 1][j])) { B += '<ins>' + esc(y[j++]) + '</ins>'; }
+      else { A += '<del>' + esc(x[i++]) + '</del>'; }
+    }
+    return [A, B];
+  }
+  function openCompare(rec, n, diffFn) {
+    const a = rec.versions.find(v => v.n === n - 1), b = rec.versions.find(v => v.n === n), rows = diffFn(a.snap, b.snap);
+    UI.dialog({ title: '第 ' + a.n + ' 版與第 ' + b.n + ' 版的差異', size: 'lg',
+      body: rows.length ? '<table class="diff"><thead><tr><th scope="col">欄位</th><th scope="col">第 ' + a.n + ' 版</th><th scope="col">第 ' + b.n + ' 版</th></tr></thead><tbody>' +
+        rows.map(r => { const [x, y] = r.long ? textDiff(r.before, r.after) : [r.before ? '<del>' + esc(r.before) + '</del>' : '', r.after ? '<ins>' + esc(r.after) + '</ins>' : '']; return '<tr><td>' + esc(r.label) + '</td><td>' + (x || '<span class="muted">（空白）</span>') + '</td><td>' + (y || '<span class="muted">（空白）</span>') + '</td></tr>'; }).join('') + '</tbody></table>'
+        : UI.empty({ sm: true, icon: 'check-circle', title: '兩個版本的內容相同' }),
+      foot: btn('關閉', { act: 'dlg-close' }) });
+  }
+  /* o：rec、diff(a,b)、canEdit、dirty()、restore(n) */
+  function openVersions(o) {
+    const rec = o.rec, last = Store.curV(rec);
+    const body = '<div class="verlist">' + rec.versions.slice().reverse().map(v =>
+      '<div class="ver' + (v.n === rec.liveV ? ' is-live' : '') + '"><p class="ver__head">第 ' + v.n + ' 版' + (v.n === rec.liveV ? tag('線上版本', 'ok') : '') + (v.n === last && v.n !== rec.liveV ? tag('最新草稿', '') : '') + '</p>' +
+      '<p class="ver__meta">' + esc(v.action) + '・' + esc(v.by) + '・' + UI.fmtTime(v.at) + '</p>' +
+      '<div class="ver__act">' + (v.n > 1 ? btn('和前一版比對', { sm: true, act: 'v-compare', data: { n: v.n } }) : '') +
+      (v.n !== last && o.canEdit ? btn('還原成新草稿', { sm: true, icon: 'history', act: 'v-restore', data: { n: v.n } }) : '') + '</div></div>').join('') + '</div>';
+    UI.dialog({ title: '版本紀錄', drawer: true, flush: true, body,
+      async onAct(a, el, c) {
+        const n = +el.dataset.n;
+        if (a === 'v-compare') openCompare(rec, n, o.diff);
+        if (a === 'v-restore') {
+          const ok = await UI.confirm({ title: '把第 ' + n + ' 版還原成新草稿？', ok: '還原成新草稿',
+            body: '<p>第 ' + n + ' 版的內容會另存成第 ' + (last + 1) + ' 版草稿，不會直接上線。' + (rec.liveV ? '觀眾看到的仍是第 ' + rec.liveV + ' 版，要按「更新」才會換過去。' : '') + '</p>' + (o.dirty() ? '<p>目前還沒儲存的修改會被蓋掉。</p>' : '') + (o.note ? o.note(n) : '') });
+          if (!ok) return;
+          c.close(); o.restore(n);
+        }
+      } });
+  }
+  function leaveDialog(save, note) {
+    return cb => UI.dialog({ title: '還有修改沒有儲存', lock: true, body: '<p>離開這一頁，剛才的修改就會不見。</p>' + (note ? note() : ''),
+      foot: btn('留在這一頁', { act: 'stay', attrs: { 'data-autofocus': true } }) + '<span class="grow"></span>' + btn('不儲存，直接離開', { variant: 'danger', act: 'drop' }) + btn('存草稿後離開', { variant: 'primary', act: 'save' }),
+      onAct(a, el, c) { if (a === 'stay') { c.close(); cb(false); } if (a === 'drop') { c.close(); cb(true); } if (a === 'save') { c.close(); cb(save() !== false); } } });
+  }
+
+  /* 單元消失時，會移到「無單元」的導覽：list 是導覽紀錄 */
+  const orphanNote = list => (list.length ? '<p class="strong">有 ' + list.length + ' 則導覽內容的單元會不見，這幾則會移到「' + Store.ORPHAN + '」：</p><ul class="bullets">' + list.slice(0, 8).map(g => '<li>' + esc(Store.guideName(g)) + '</li>').join('') + (list.length > 8 ? '<li>還有 ' + (list.length - 8) + ' 則</li>' : '') + '</ul>' : '');
+
+  /* =====================================================================
+     展覽列表
+     ===================================================================== */
+  const L = { q: '', issue: '', type: '', status: '' };
+  function listRows() {
+    const editor = Store.can('structure') && Store.role() !== 'editor';
+    const all = Store.exhibitsVisible(), filtered = !!(L.q || L.issue || L.type || L.status), q = L.q.trim();
+    const isNo = /^\d{3}$/.test(q);
+    const rows = all.map(e => ({ e, gs: Store.guidesOf(e.id) })).map(r => Object.assign(r, { c: countIssues(r.gs) }))
+      .filter(r => (!q || (isNo ? r.gs.some(g => Store.cur(g).no === q) : r.e.feed.name.includes(q))) && (!L.type || r.e.feed.type === L.type) && (!L.status || Store.statusOf(r.e) === L.status) && (!L.issue || r.c[L.issue] > 0));
+    let jump = '';
+    if (isNo) {
+      const hit = Store.findNo(q), ok = hit && all.some(e => e.id === hit.ex);
+      jump = ok ? UI.notice({ kind: 'ok', title: q + '　' + Store.guideName(hit), text: Store.exhibit(hit.ex).feed.name, action: '<a class="btn btn--sm" href="#/guides/' + hit.id + '">' + icon('edit') + '<span>' + (Store.can('edit', hit.ex) ? '編輯這一則' : '查看這一則') + '</span></a>' })
+        : UI.notice({ kind: 'warn', text: '找不到編號 ' + q + ' 的導覽內容。' });
+    }
+    const body = rows.length ? rows.map((r, i) => {
+      const e = r.e, f = e.feed, s = Store.cur(e), href = '#/exhibits/' + e.id;
+      const tags = ISSUE_KEYS.filter(k => r.c[k]).map(k => tag(Store.ISSUE[k] + ' ' + r.c[k], L.issue === k ? 'warn' : 'outline', null)).join('');
+      return '<tr>' + (editor ? '<td class="nowrap">' + (filtered ? '' : btn('上移', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, act: 'ex-move', data: { id: e.id, dir: -1 }, disabled: i === 0 }) + btn('下移', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true, act: 'ex-move', data: { id: e.id, dir: 1 }, disabled: i === rows.length - 1 })) + '</td>' : '') +
+        '<td><div class="cellmedia">' + (s.card ? '<img class="thumb" src="' + esc(Store.imgSrc(s.card)) + '" alt="">' : '<span class="thumb thumb--blank" aria-hidden="true">' + icon('image') + '</span>') + '<div><a class="table__name" href="' + href + '">' + esc(f.name) + '</a><p class="table__sub">' + esc(f.type) + (f.date ? '・' + esc(f.date) : '') + '</p></div></div></td>' +
+        '<td class="nowrap">' + esc(f.floor) + ' ' + esc(f.room.replace(/（.*$/, '')) + '</td>' +
+        '<td class="table__num">' + r.gs.length + ' 則</td>' +
+        '<td><div class="tags">' + (tags || '<span class="muted">沒有待處理</span>') + '</div></td>' +
+        '<td>' + statusTag(e) + '</td>' +
+        '<td class="table__act"><a class="btn btn--ghost btn--sm" href="' + href + '" aria-label="' + (Store.can('edit', e.id) ? '編輯' : '查看') + ' ' + esc(f.name) + '">' + (Store.can('edit', e.id) ? '編輯' : '查看') + '</a></td></tr>';
+    }).join('') : '<tr class="table__empty"><td colspan="7">' + (isNo && !Store.findNo(q) ? '沒有編號 ' + esc(q) + ' 的導覽內容。' : '沒有符合條件的展覽。') + (filtered ? ' ' + btn('清除篩選', { variant: 'ghost', sm: true, act: 'clear' }) : '') + '</td></tr>';
+    return jump + '<div class="card"><div class="tablewrap"><table class="table"><caption class="sr-only">展覽列表</caption><thead><tr>' + (editor ? '<th scope="col">順序</th>' : '') +
+      '<th scope="col">展覽</th><th scope="col">位置</th><th scope="col">導覽內容</th><th scope="col">待處理</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+  }
+  App.page('exhibits', {
+    route: /^exhibits$/, nav: 'exhibits',
+    preview: () => ({ label: '首頁' }),
+    render() {
+      const all = Store.exhibitsVisible(), c = countIssues(all.flatMap(e => Store.guidesOf(e.id))), admin = Store.can('structure') && Store.role() !== 'editor';
+      if (!all.length) return '<div class="page"><div class="pagehead"><div class="pagehead__main"><h1>展覽列表</h1></div></div><div class="card">' + UI.empty({ icon: 'layers', title: '還沒有指派給你的展覽', desc: '請洽系統管理員 ' + Store.adminContact() + ' 指定你負責的展覽。' }) + '</div></div>';
+      return '<div class="page"><div class="pagehead"><div class="pagehead__main">' + UI.crumb([{ label: '展覽與導覽內容' }, { label: '展覽列表' }]) + '<h1>展覽列表</h1></div>' +
+        '<div class="pagehead__actions">' + (admin ? btn('新增展覽', { variant: 'primary', icon: 'plus', act: 'ex-add' }) : '') + '</div></div>' +
+        '<div class="toolbar">' + UI.search({ id: 'ex-q', label: '搜尋', value: L.q, placeholder: '搜尋展覽名稱，或輸入三位數編號', act: 'q' }) +
+        '<div class="row" role="group" aria-label="依待處理項目篩選">' + issueChips(c, L.issue) + '</div><span class="toolbar__grow"></span>' +
+        select({ id: 'ex-type', label: '類型', value: L.type, act: 'ftype', options: [['', '全部類型'], ['常設展', '常設展'], ['特展', '特展']] }) +
+        select({ id: 'ex-status', label: '狀態', value: L.status, act: 'fstatus', options: [['', '全部狀態'], ['published', '已上架'], ['changed', '有修改未上線'], ['unpublished', '已下架']] }) + '</div>' +
+        '<div id="ex-results">' + listRows() + '</div></div>';
+    },
+    acts: {
+      q(el) { L.q = el.value; App.patch('ex-results', listRows()); },
+      issue(el) { L.issue = L.issue === el.dataset.k ? '' : el.dataset.k; App.paint(true); },
+      ftype(el) { L.type = el.value; App.paint(true); },
+      fstatus(el) { L.status = el.value; App.paint(true); },
+      clear() { L.q = L.issue = L.type = L.status = ''; App.paint(true); },
+      'ex-move'(el) { Store.moveExhibit(el.dataset.id, +el.dataset.dir); App.paint(true); },
+      'ex-add'() {
+        let busy = false, pick = (st().candidates[0] || {}).id || '';
+        const body = () => {
+          const list = st().candidates;
+          if (!list.length) return '<p>展覽的名稱、展期與介紹來自本館官網。從官網上的展覽選一檔加入導覽系統。</p>' + UI.empty({ sm: true, icon: 'check-circle', title: '官網上的展覽都已經加入了', desc: '官網新增展覽後，按重新同步就會出現在這裡。', action: btn('重新同步', { icon: 'refresh', act: 'resync', busy }) });
+          const c = list.find(x => x.id === pick) || list[0];
+          return '<p>從官網上還沒加入的展覽選一檔。加入後是草稿，補上主圖就能上架。</p>' +
+            '<div class="picklist mt-4" role="radiogroup" aria-label="官網上還沒加入的展覽">' + list.map(x => '<label class="picklist__item"><input type="radio" name="ex-cand" value="' + x.id + '"' + (x.id === c.id ? ' checked' : '') + '><span><b>' + esc(x.name) + '</b><small>' + esc(x.type + '・' + x.date + '・' + x.floor + ' ' + x.room) + '</small></span></label>').join('') + '</div>' +
+            '<div class="mt-4">' + UI.feed({ url: OFFICIAL, at: UI.fmtTime(c.at), act: 'resync', state: busy ? 'busy' : '', rows: [['展覽名稱', c.name], ['類型', c.type], ['展期', c.date], ['樓層與展室', c.floor + ' ' + c.room], ['展覽介紹', c.intro]] }) + '</div>';
+        };
+        UI.dialog({ title: '新增展覽', size: 'md', body: body(), foot: btn('取消', { act: 'dlg-close' }) + (st().candidates.length ? btn('加入成草稿', { variant: 'primary', act: 'add' }) : ''),
+          onMount(root, c) { root.addEventListener('change', e => { if (e.target.name === 'ex-cand') { pick = e.target.value; c.setBody(body()); root.querySelector('[name="ex-cand"]:checked').focus(); } }); },
+          onAct(a, el, c) {
+            if (a === 'add') { if (!pick) return; const ex = Store.addExhibit(pick); c.close(); UI.toast('已加入「' + ex.feed.name + '」，目前是草稿'); App.go('exhibits/' + ex.id); return; }
+            if (a !== 'resync' || busy) return; busy = true; c.setBody(body()); setTimeout(() => { busy = false; if (!document.contains(c.root)) return; c.setBody(body()); UI.toast('已同步，官網沒有新的展覽'); }, 1200);
+          } });
+      },
+    },
+  });
+
+  /* =====================================================================
+     展覽編輯
+     ===================================================================== */
+  let X = null;
+  function xInit(id) {
+    const rec = Store.exhibit(id); if (!rec) { X = null; return; }
+    const d = Object.assign(Store.exStructure(rec), Store.clone(Store.cur(rec)));
+    X = { id, d, base: JSON.stringify(d), tab: (X && X.id === id && X.tab) || 'structure', showErr: false, sync: '', q: '', issue: '', upErr: {}, sel: [] };
+  }
+  const xDirty = () => !!X && JSON.stringify(X.d) !== X.base;
+  /* 導覽結構的分組：展覽總說固定第一則（'#top'）；''＝無單元群組，和單元同一層、可以一起調順序 */
+  const xKey = g => (g.role === 'overview' ? '#top' : Store.unitKey(g, X.d.units));
+  const xHasNone = () => Store.guidesOf(X.id).some(g => xKey(g) === '');
+  const xLoose = () => Math.max(0, Math.min(X.d.units.length, X.d.loose || 0));
+  const xHead = () => { const rec = Store.exhibit(X.id); return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: rec.feed.name }], title: rec.feed.name, rec, dirty: xDirty(), canEdit: Store.can('edit', X.id), canPublish: Store.can('publish', X.id) }); };
+  const xMissing = () => [!X.d.hero && { text: '主圖：上傳一張圖片', field: 'x-hero' }, !(X.d.heroAlt || '').trim() && { text: '主圖替代文字：描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼', field: 'x-alt' }].filter(Boolean);
+
+  function xStructure(rec) {
+    const canE = Store.can('edit', rec.id), canS = canE && Store.can('structure', rec.id), canD = Store.can('delete', rec.id), canB = canE && Store.can('publish', rec.id);
+    const ord = g => (X.d.order[g.id] != null ? X.d.order[g.id] : g.order), units = X.d.units;
+    const all = Store.guidesOf(rec.id).sort((a, b) => ord(a) - ord(b)), counts = countIssues(all), q = X.q.trim(), filtered = !!(q || X.issue);
+    const match = g => { const s = Store.cur(g); return (!q || s.name.zh.includes(q) || (s.no && s.no.includes(q))) && (!X.issue || Store.guideIssues(g)[X.issue]); };
+    const key = xKey;
+    const row = (g, i, n) => {
+      const s = Store.cur(g), iss = Store.guideIssues(g), name = Store.guideName(g);
+      const on = X.sel.includes(g.id);
+      return '<tr' + (on ? ' class="is-selected"' : '') + '>' + (canB ? '<td class="table__pick"><label class="check"><input type="checkbox" data-change="g-pick" data-id="' + g.id + '"' + (on ? ' checked' : '') + '><span class="sr-only">選取 ' + esc(name) + '</span></label></td>' : '') + (canS ? '<td class="nowrap">' + (filtered ? '' : btn('上移', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, act: 'g-move', data: { id: g.id, dir: -1 }, disabled: i === 0, attrs: { id: 'gm-up-' + g.id } }) + btn('下移', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true, act: 'g-move', data: { id: g.id, dir: 1 }, disabled: i === n - 1, attrs: { id: 'gm-dn-' + g.id } })) + '</td>' : '') +
+        '<td>' + (s.no ? '<span class="table__no">' + esc(s.no) + '</span>' : '<span class="muted">—</span>') + '</td>' +
+        '<td><a class="table__name" href="#/guides/' + g.id + '">' + esc(name) + '</a>' + (g.role ? ' ' + tag(g.role === 'overview' ? '展覽總說' : '單元總說', 'brand', null) : '') + (s.maint.on ? ' ' + tag('維護中', 'warn', 'wrench') : '') + '</td>' +
+        '<td class="nowrap">' + (s.kind === 'voice' ? '語音' : '文字') + '</td>' +
+        '<td><div class="tags">' + (ISSUE_KEYS.filter(k => iss[k]).map(k => tag(Store.ISSUE[k], X.issue === k ? 'warn' : 'outline', null)).join('') || '<span class="muted">—</span>') + '</div></td>' +
+        '<td>' + statusTag(g) + '</td>' +
+        '<td class="table__act"><a class="btn btn--ghost btn--sm" href="#/guides/' + g.id + '" aria-label="' + (canE ? '編輯' : '查看') + ' ' + esc(name) + '">' + (canE ? '編輯' : '查看') + '</a>' +
+        (canD ? btn('刪除 ' + name, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'g-del', data: { id: g.id } }) : '') + '</td></tr>';
+    };
+    const cols = (canS ? 7 : 6) + (canB ? 1 : 0);
+    /* 沒有單元、或單元已經不存在的導覽都在「無單元」群組，不會從表格消失；群組沒有導覽時不顯示 */
+    const mid = units.slice(); if (xHasNone()) mid.splice(xLoose(), 0, { id: '', name: Store.ORPHAN });
+    const groups = [{ id: '#top', name: '' }].concat(mid), last = mid.length;
+    let html = '';
+    groups.forEach((u, ui) => {
+      const list = all.filter(g => key(g) === u.id), shown = list.filter(match), real = !!u.id && u.id !== '#top', mv = u.id === '' ? 'none' : u.id;
+      /* 草稿與線上兩邊都沒有導覽才可以刪單元 */
+      const liveN = real && canD && !list.length ? Store.liveInUnit(rec.id, u.id).length : 0;
+      const delBtn = canD && !list.length ? (liveN ? '<span class="small muted" id="ud-note-' + u.id + '">還有 ' + liveN + ' 則已上架的導覽在這個單元</span>' : '') +
+        btn('刪除單元', { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'u-del', data: { id: u.id }, disabled: !!liveN, attrs: liveN ? { 'aria-describedby': 'ud-note-' + u.id } : {} }) : '';
+      if (!real && !list.length) return;
+      if (filtered && !shown.length) return;
+      if (units.length && u.id !== '#top') html += '<tr class="table__group"><td colspan="' + cols + '"><div class="row"><span>' + esc(u.name) + '</span><span class="small muted">' + list.length + ' 則</span><span class="grow"></span>' +
+        (canS ? btn(real ? '上移單元' : '上移「' + u.name + '」', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, act: 'u-move', data: { id: mv, dir: -1 }, disabled: ui === 1, attrs: { id: 'um-up-' + mv } }) + btn(real ? '下移單元' : '下移「' + u.name + '」', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true, act: 'u-move', data: { id: mv, dir: 1 }, disabled: ui === last, attrs: { id: 'um-dn-' + mv } }) : '') +
+        (real && canS ? btn('修改單元名稱', { variant: 'ghost', sm: true, icon: 'edit', iconOnly: true, act: 'u-rename', data: { id: u.id } }) + delBtn : '') +
+        (real && canE ? btn('新增', { variant: 'ghost', sm: true, icon: 'plus', act: 'u-new', data: { id: u.id }, attrs: { 'aria-label': '在「' + u.name + '」新增導覽內容' } }) : '') + '</div></td></tr>';
+      html += shown.map((g, i) => row(g, i, shown.length)).join('') || '<tr class="table__empty"><td colspan="' + cols + '">這個單元還沒有導覽內容。</td></tr>';
+    });
+    if (!html) html = '<tr class="table__empty"><td colspan="' + cols + '">' + (filtered ? '沒有符合條件的導覽內容。 ' + btn('清除篩選', { variant: 'ghost', sm: true, act: 'x-clear' }) : '') + '</td></tr>';
+    const allOn = all.length && all.every(g => X.sel.includes(g.id));
+    const table = all.length ? '<div class="tablewrap"><table class="table"><caption class="sr-only">導覽內容</caption><thead><tr>' + (canB ? '<th scope="col" class="table__pick"><label class="check"><input type="checkbox" data-change="g-pick-all"' + (allOn ? ' checked' : '') + '><span class="sr-only">全選</span></label></th>' : '') + (canS ? '<th scope="col">順序</th>' : '') + '<th scope="col">編號</th><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">待處理</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' + html + '</tbody></table></div>'
+      : UI.empty({ icon: 'audio', title: '這檔展覽還沒有導覽內容', desc: '新增第一則，觀眾就能在展場聽到或讀到介紹。', action: canE ? '<a class="btn" href="#/guides/new?ex=' + rec.id + '">' + icon('plus') + '<span>新增導覽內容</span></a>' : '' });
+    return '<div class="toolbar">' + UI.search({ id: 'x-q', label: '搜尋導覽內容', value: X.q, placeholder: '搜尋名稱或三位數編號', act: 'xq' }) + '<div class="row" role="group" aria-label="依待處理項目篩選">' + issueChips(counts, X.issue) + '</div></div>' +
+      '<section class="card"><div class="card__head"><h2 class="card__title">導覽結構</h2><span class="card__meta">' + all.length + ' 則導覽內容' + (units.length ? '・' + units.length + ' 個單元' : '') + '</span><span class="card__grow"></span>' +
+      (all.length ? btn('匯出 CSV', { sm: true, variant: 'ghost', icon: 'download', act: 'x-export' }) : '') + (canE ? UI.filePick('匯入 CSV', { sm: true, icon: 'upload', accept: '.csv,text/csv', act: 'x-import', aria: '匯入導覽內容 CSV' }) : '') +
+      (canS ? btn('新增單元', { sm: true, variant: 'ghost', icon: 'plus', act: 'u-add' }) : '') + (canE ? '<a class="btn btn--sm" href="#/guides/new?ex=' + rec.id + '">' + icon('plus') + '<span>新增導覽內容</span></a>' : '') + '</div>' +
+      (X.sel.length ? '<div class="bulkbar" role="region" aria-label="批次上下架"><span class="bulkbar__count">已選 ' + X.sel.length + ' 則</span>' + btn('取消選取', { variant: 'ghost', sm: true, act: 'g-pick-none' }) + '<span class="grow"></span>' +
+        btn('下架選取的', { sm: true, act: 'g-bulk', data: { mode: 'unpublish' } }) + btn('上架選取的', { sm: true, act: 'g-bulk', data: { mode: 'publish' } }) + '</div>' : '') +
+      '<div class="card__body card__body--flush" id="x-table">' + table + '</div></section>';
+  }
+  function imgField(o) {
+    const src = Store.imgSrc(o.file);
+    return '<div class="imgfield" id="' + o.id + '" tabindex="-1">' + (src ? '<img class="imgfield__preview" src="' + esc(src) + '" alt="' + esc(o.alt || '') + '">' : '<div class="imgfield__blank"' + (o.error ? ' aria-invalid="true"' : '') + '>' + icon('image', 'ic--lg') + '</div>') +
+      '<div>' + UI.fileRow({ icon: 'image', title: o.title, file: o.file, error: o.upErr || (o.error && !o.file ? o.error : ''), blank: '尚未上傳，JPG 或 PNG，5 MB 以內',
+        actions: o.ro ? '' : UI.filePick(o.file ? '更換圖片' : '上傳圖片', { sm: true, accept: 'image/*', act: o.act, aria: (o.file ? '更換' : '上傳') + o.title }) + (o.file && o.removable ? btn('移除' + o.title, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: o.act + '-remove' }) : '') }) + (o.below || '') + '</div></div>';
+  }
+  function xBasic(rec) {
+    const f = rec.feed, d = X.d, ro = !Store.can('edit', rec.id), miss = X.showErr ? xMissing() : [];
+    return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
+      UI.feed({ url: OFFICIAL, state: X.sync, at: UI.fmtTime(rec.sync.at), disabled: ro, rows: [['展覽名稱', f.name], ['類型', f.type], ['展期', f.date || '常設'], ['樓層與展室', f.floor + ' ' + f.room], ['展覽介紹', f.intro]] }) + '</div></section>' +
+      '<section class="card"><div class="card__head"><h2 class="card__title">圖片</h2></div><div class="card__body">' +
+      imgField({ id: 'x-hero', title: '主圖', file: d.hero, alt: d.heroAlt, act: 'x-hero', ro, upErr: X.upErr.hero, error: miss.some(m => m.field === 'x-hero') ? '上架前要上傳主圖' : '',
+        below: '<div class="mt-4">' + field('主圖替代文字', input({ id: 'x-alt', value: d.heroAlt, bind: 'heroAlt', disabled: ro, error: X.showErr && !d.heroAlt.trim(), hint: 1 }), { id: 'x-alt', req: '上架必填', error: X.showErr && !d.heroAlt.trim() ? '描述圖片內容' : '', hint: '描述圖片裡有什麼，使用報讀軟體的觀眾會聽到這段文字。' }) + '</div>' }) +
+      '<div class="mt-5">' + imgField({ id: 'x-card', title: '卡片圖', file: d.card, act: 'x-card', ro, upErr: X.upErr.card, below: '<p class="field__hint">用在首頁「現正展出」和展覽列表的卡片。</p>' }) + '</div></div></section>';
+  }
+  function xExtras(rec) {
+    const ro = !Store.can('edit', rec.id), list = X.d.extras;
+    return '<section class="card"><div class="card__head"><h2 class="card__title">補充資料</h2><span class="card__grow"></span>' +
+      (ro ? '' : btn('加入影片連結', { sm: true, icon: 'link', act: 'x-video' }) + UI.filePick('上傳 PDF', { sm: true, accept: 'application/pdf,.pdf', act: 'x-pdf' })) + '</div><div class="card__body">' +
+      (X.upErr.pdf ? UI.notice({ kind: 'error', text: X.upErr.pdf }) : '') +
+      (list.length ? list.map((x, i) => UI.fileRow({ icon: x.kind === 'pdf' ? 'file' : 'video', title: x.name, file: x.kind === 'pdf' ? { name: 'PDF', size: x.size } : { name: x.url },
+        actions: ro ? '' : btn('移除 ' + x.name, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'x-extra-remove', data: { i } }) })).join('')
+        : UI.empty({ sm: true, icon: 'file', title: '還沒有補充資料', desc: '可以放展覽手冊 PDF 或導讀影片，觀眾會在展覽頁看到。' })) + '</div></section>';
+  }
+  function xSave(mode) {
+    const rec = Store.exhibit(X.id), live = rec.status === 'published';
+    if (mode !== 'draft' && xMissing().length) { X.showErr = true; X.tab = 'basic'; App.paint(true); UI.announce('還有 ' + xMissing().length + ' 項沒完成，不能' + (live ? '更新' : '上架')); const s = document.getElementById('x-errsum'); if (s) { s.scrollIntoView({ block: 'center' }); s.focus(); } return false; }
+    /* 更新前再檢查：不能讓已上架導覽的線上版本指到不存在的單元 */
+    const lo = mode === 'draft' ? [] : Store.liveOrphansAfter(X.id, X.d.units);
+    if (lo.length) { X.liveErr = lo; X.tab = 'structure'; App.paint(true); UI.announce('有 ' + lo.length + ' 則已上架的導覽還在要刪除的單元，不能' + (live ? '更新' : '上架')); const s = document.getElementById('x-errsum'); if (s) { s.scrollIntoView({ block: 'center' }); s.focus(); } return false; }
+    const m = mode === 'draft' ? 'draft' : live ? 'update' : 'publish';
+    Store.saveExhibit(X.id, X.d, m); const tab = X.tab; xInit(X.id); X.tab = tab; App.paint(true);
+    UI.toast(m === 'draft' ? '草稿已儲存（第 ' + Store.curV(rec) + ' 版）' : m === 'update' ? '已更新，線上換成第 ' + Store.curV(rec) + ' 版' : '已上架，觀眾現在看得到這檔展覽');
+    return true;
+  }
+  function nameDialog(title, label, value, cb) {
+    UI.dialog({ title, body: field(label, input({ id: 'nd-name', value, attrs: { 'data-autofocus': true, maxlength: 40 } }), { id: 'nd-name' }) + '<p class="field__error hide" id="nd-err">' + icon('alert-circle', 'ic--sm') + '<span>請填寫名稱</span></p>',
+      foot: btn('取消', { act: 'dlg-close' }) + btn('儲存', { variant: 'primary', act: 'ok' }),
+      onMount(root, c) { root.querySelector('#nd-name').addEventListener('keydown', e => { if (e.key === 'Enter') root.querySelector('[data-act="ok"]').click(); }); },
+      onAct(a, el, c) { if (a !== 'ok') return; const i = c.root.querySelector('#nd-name'), v = i.value.trim(); if (!v) { i.setAttribute('aria-invalid', 'true'); c.root.querySelector('#nd-err').classList.remove('hide'); i.focus(); return; } c.close(); cb(v); } });
+  }
+  App.page('exhibit', {
+    route: /^exhibits\/([^/]+)$/, nav: 'exhibits',
+    title: () => (X ? Store.exhibit(X.id).feed.name : '找不到展覽'),
+    enter(ctx) { xInit(ctx.params[0]); },
+    dirty: xDirty, leave: cb => leaveDialog(() => xSave('draft'), () => orphanNote(Store.orphansAfter(X.id, X.d.units, Store.unitsOf(X.id))))(cb),
+    preview: () => (X ? { go: 'ex:' + X.id, label: Store.exhibit(X.id).feed.name } : {}),
+    reveal(id) { if (/^x-(alt|hero|card)$/.test(id) && X.tab !== 'basic') { X.tab = 'basic'; App.paint(true); } },
+    render() {
+      if (!X) return '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這檔展覽', action: '<a class="btn" href="#/exhibits">回到展覽列表</a>' }) + '</div></div>';
+      if (!Store.can('view', X.id)) { App.setDenied(true); return App.noAccess('這檔展覽'); }
+      const rec = Store.exhibit(X.id), miss = X.showErr ? xMissing() : [];
+      return '<div class="page"><div class="pagehead pagehead--sticky" id="x-head">' + xHead() + '</div>' + readonlyNote(X.id) +
+        (miss.length ? UI.notice({ kind: 'error', id: 'x-errsum', title: '還有 ' + miss.length + ' 項沒完成，不能上架', list: miss })
+          : X.liveErr && X.liveErr.length ? UI.notice({ kind: 'error', id: 'x-errsum', title: '有 ' + X.liveErr.length + ' 則已上架的導覽還在要刪除的單元，不能' + (rec.status === 'published' ? '更新' : '上架'), text: '先進這幾則的編輯頁按「更新」，讓線上版本換到其他單元；或保留原本的單元。', list: X.liveErr.map(x => ({ text: Store.guideName(x.g) + '：線上版本還在「' + x.unit + '」' })) }) : '') +
+        UI.tabs([{ k: 'structure', label: '導覽結構' }, { k: 'basic', label: '基本資料與圖片' }, { k: 'extras', label: '補充資料' }], X.tab, 'xtab', { label: '展覽編輯分頁' }) +
+        '<div role="tabpanel" aria-labelledby="tab-xtab-' + X.tab + '">' + (X.tab === 'basic' ? xBasic(rec) : X.tab === 'extras' ? xExtras(rec) : xStructure(rec)) + '</div></div>';
+    },
+    onField(path, v) { setPath(X.d, path, v); App.patch('x-head', xHead()); },
+    files: {
+      'x-hero'(f) { UI.readImage(f).then(m => { X.d.hero = { mid: Store.addMedia(m), name: m.name, size: m.size }; X.upErr.hero = ''; App.paint(true); }).catch(e => { X.upErr.hero = e.message; App.paint(true); }); },
+      'x-card'(f) { UI.readImage(f).then(m => { X.d.card = { mid: Store.addMedia(m), name: m.name, size: m.size }; X.upErr.card = ''; App.paint(true); }).catch(e => { X.upErr.card = e.message; App.paint(true); }); },
+      'x-import'(f) { BATCH.importFile(f, X.id, X.d.units); },
+      'x-pdf'(f) {
+        if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) X.upErr.pdf = '這個檔案不是 PDF，請換一個檔案。'; else if (f.size > 20 * 1048576) X.upErr.pdf = 'PDF 超過 20 MB，請壓縮後再上傳。';
+        else { X.upErr.pdf = ''; X.d.extras.push({ kind: 'pdf', name: f.name.replace(/\.pdf$/i, ''), size: f.size }); }
+        App.paint(true);
+      },
+    },
+    acts: {
+      xtab(el) { X.tab = el.dataset.k; App.paint(true); const t = document.getElementById('tab-xtab-' + X.tab); if (t) t.focus(); },
+      xq(el) { X.q = el.value; const rec = Store.exhibit(X.id), tmp = document.createElement('div'); tmp.innerHTML = xStructure(rec); App.patch('x-table', tmp.querySelector('#x-table').innerHTML); },
+      issue(el) { X.issue = X.issue === el.dataset.k ? '' : el.dataset.k; App.paint(true); },
+      'x-clear'() { X.q = ''; X.issue = ''; App.paint(true); },
+      'save-draft'() { xSave('draft'); }, publish() { xSave('publish'); },
+      async unpublish() {
+        const rec = Store.exhibit(X.id);
+        const ok = await UI.confirm({ title: '下架「' + rec.feed.name + '」？', ok: '下架', danger: true, body: '<p>下架後，觀眾在首頁和展覽列表就看不到這檔展覽。</p><p>圖片、導覽內容、翻譯與版本都會保留，之後可以再上架。</p>' });
+        if (!ok) return; Store.unpublishExhibit(X.id); App.paint(true); UI.toast('已下架，資料都保留著');
+      },
+      versions() { const rec = Store.exhibit(X.id); openVersions({ rec, diff: Store.diffExhibit, canEdit: Store.can('edit', X.id), dirty: xDirty,
+        note: n => { const v = rec.versions.find(x => x.n === n); return orphanNote(Store.orphansAfter(X.id, X.d.units, v.snap.units || rec.units)); }, restore(n) { const nn = Store.restoreExhibit(X.id, n), tab = X.tab; xInit(X.id); X.tab = tab; App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，按「' + (rec.liveV ? '更新' : '上架') + '」才會上線'); } }); },
+      'feed-sync'() { if (X.sync) return; X.sync = 'busy'; App.paint(true); const id = X.id; setTimeout(() => { if (!X || X.id !== id) return; Store.syncExhibit(id); X.sync = ''; if (App.ctx.id === 'exhibit') App.paint(true); UI.toast('已同步，官網資料沒有變動'); }, 1200); },
+      'x-extra-remove'(el) { X.d.extras.splice(+el.dataset.i, 1); App.paint(true); },
+      'x-video'() {
+        UI.dialog({ title: '加入影片連結', body: field('影片名稱', input({ id: 'xv-name', value: '', attrs: { 'data-autofocus': true } }), { id: 'xv-name' }) + field('影片網址', input({ id: 'xv-url', value: '', placeholder: 'https://', hint: 1 }), { id: 'xv-url', hint: '貼上 YouTube 或 imedia 的影片網址。' }) + '<p class="field__error hide mt-2" id="xv-err">' + icon('alert-circle', 'ic--sm') + '<span>請填寫名稱，網址要以 https:// 開頭</span></p>',
+          foot: btn('取消', { act: 'dlg-close' }) + btn('加入', { variant: 'primary', act: 'ok' }),
+          onAct(a, el, c) { if (a !== 'ok') return; const n = c.root.querySelector('#xv-name').value.trim(), u = c.root.querySelector('#xv-url').value.trim(); if (!n || !/^https:\/\/\S+\.\S+/.test(u)) { c.root.querySelector('#xv-err').classList.remove('hide'); c.root.querySelector(!n ? '#xv-name' : '#xv-url').focus(); return; } X.d.extras.push({ kind: 'video', name: n, url: u }); c.close(); App.paint(true); } });
+      },
+      'x-export'() { BATCH.exportCsv(X.id); },
+      /* 單元與順序改的是展覽草稿，按「存草稿」或「更新」才寫進去 */
+      'u-add'() { nameDialog('新增單元', '單元名稱', '', v => { X.d.units.push({ id: 'u' + Date.now().toString(36) + 'n', name: v }); xRefresh(); }); },
+      'u-rename'(el) { const u = X.d.units.find(x => x.id === el.dataset.id); nameDialog('修改單元名稱', '單元名稱', u.name, v => { u.name = v; xRefresh(); }); },
+      'u-move'(el) {
+        /* 單元和「無單元」群組排在同一列裡一起換位置；群組沒有導覽時不參與 */
+        const us = X.d.units, id = el.dataset.id === 'none' ? '' : el.dataset.id, none = xHasNone(), seq = us.map(u => u.id); if (none) seq.splice(xLoose(), 0, '');
+        const i = seq.indexOf(id), j = i + +el.dataset.dir; if (i < 0 || j < 0 || j >= seq.length) return;
+        [seq[i], seq[j]] = [seq[j], seq[i]]; if (none) X.d.loose = seq.indexOf(''); X.d.units = seq.filter(Boolean).map(x => us.find(u => u.id === x)); xRefresh(); const b = document.getElementById((+el.dataset.dir < 0 ? 'um-up-' : 'um-dn-') + el.dataset.id); if (b && !b.disabled) b.focus();
+      },
+      'u-del'(el) { const i = X.d.units.findIndex(x => x.id === el.dataset.id), lo = xLoose(); X.d.units = X.d.units.filter(x => x.id !== el.dataset.id); X.d.loose = i >= 0 && i < lo ? lo - 1 : lo; xRefresh(); },
+      /* 在單元裡新增：單元還沒存檔就先存展覽草稿，新增頁才選得到這個單元 */
+      'u-new'(el) {
+        const id = X.id, uid = el.dataset.id;
+        if (xDirty()) { Store.saveExhibit(id, X.d, 'draft'); xInit(id); UI.toast('已先把這檔展覽目前的修改存成草稿（第 ' + Store.curV(Store.exhibit(id)) + ' 版）'); }
+        App.go('guides/new?ex=' + id + '&unit=' + uid);
+      },
+      'g-move'(el) {
+        const g = Store.guide(el.dataset.id), o = X.d.order, ord = x => (o[x.id] != null ? o[x.id] : x.order);
+        const sibs = Store.guidesOf(X.id).filter(x => xKey(x) === xKey(g)).sort((a, b) => ord(a) - ord(b)), i = sibs.indexOf(g), j = i + +el.dataset.dir;
+        if (j < 0 || j >= sibs.length) return; const a = ord(sibs[i]); o[sibs[i].id] = ord(sibs[j]); o[sibs[j].id] = a;
+        xRefresh(); const b = document.getElementById((+el.dataset.dir < 0 ? 'gm-up-' : 'gm-dn-') + el.dataset.id); if (b && !b.disabled) b.focus();
+      },
+      'g-pick'(el) { X.sel = el.checked ? X.sel.concat(el.dataset.id) : X.sel.filter(x => x !== el.dataset.id); App.paint(true); },
+      'g-pick-all'(el) { X.sel = el.checked ? Store.guidesOf(X.id).map(g => g.id) : []; App.paint(true); },
+      'g-pick-none'() { X.sel = []; App.paint(true); },
+      'g-bulk'(el) { bulkDialog(el.dataset.mode); },
+      'g-del'(el) { deleteGuide(el.dataset.id, () => { X.sel = X.sel.filter(x => x !== el.dataset.id); delete X.d.order[el.dataset.id]; X.base = JSON.stringify(Object.assign(JSON.parse(X.base), { order: Object.fromEntries(Object.entries(JSON.parse(X.base).order).filter(([k]) => k !== el.dataset.id)) })); App.paint(true); }); },
+    },
+  });
+  const xRefresh = () => App.paint(true);
+  /* 批次上下架：先列出會處理幾則、哪幾則略過與原因，確認後才動 */
+  async function bulkDialog(mode) {
+    const pub = mode === 'publish', go = [], skip = [];
+    X.sel.map(Store.guide).filter(Boolean).forEach(g => {
+      const s = Store.statusOf(g), name = Store.guideName(g);
+      if (pub) {
+        if (s === 'published') return skip.push([name, '已經是線上版本']);
+        /* 批次上架只處理還沒上架的；有修改未上線的要進編輯頁比對後按「更新」 */
+        if (s === 'changed') return skip.push([name, '有未上線的修改，請進編輯頁按「更新」']);
+        const miss = Store.guideChecks(Store.cur(g), g.id).must.filter(m => !m.ok).map(m => m.label);
+        if (miss.length) return skip.push([name, '缺' + miss.join('、')]);
+      } else if (g.status !== 'published') return skip.push([name, '目前沒有上架']);
+      go.push(g.id);
+    });
+    const label = pub ? '上架' : '下架';
+    const body = '<p>' + (go.length ? '會' + label + ' <b>' + go.length + '</b> 則導覽內容' + (pub ? '，觀眾馬上看得到。' : '，觀眾看不到，資料都保留。') : '選取的導覽內容都不能' + label + '。') + '</p>' +
+      (skip.length ? '<p class="mt-4 strong">略過 ' + skip.length + ' 則</p><ul class="bullets">' + skip.map(([n, r]) => '<li>' + esc(n) + '：' + esc(r) + '</li>').join('') + '</ul>' : '');
+    if (!go.length) { UI.dialog({ title: label + '選取的導覽內容', body, foot: btn('關閉', { variant: 'primary', act: 'dlg-close' }) }); return; }
+    const ok = await UI.confirm({ title: label + ' ' + go.length + ' 則導覽內容？', body, ok: label + ' ' + go.length + ' 則', danger: !pub });
+    if (!ok) return; Store.bulkGuides(go, mode); X.sel = []; App.paint(true); UI.toast('已' + label + ' ' + go.length + ' 則' + (skip.length ? '，略過 ' + skip.length + ' 則' : ''));
+  }
+  async function deleteGuide(id, done) {
+    const rec = Store.guide(id), name = Store.guideName(rec);
+    const ok = await UI.confirm({ title: '刪除「' + name + '」？', ok: '刪除', danger: true, body: '<p>這則導覽內容的文字、音檔、翻譯和所有版本都會刪除，無法復原。</p><p>只是暫時不給觀眾看的話，改用「下架」，資料會保留。</p>' });
+    if (!ok) return; Store.deleteGuide(id); done(); UI.toast('已刪除「' + name + '」');
+  }
+
+  /* =====================================================================
+     導覽內容編輯
+     ===================================================================== */
+  let G = null, keepLang = '';
+  /* AI 翻譯：從翻譯記憶取草稿（同一段繁中已經翻過的譯文）；取不到就是翻譯失敗 */
+  function aiTranslate(d, l) {
+    const n = d.name.zh.trim() ? Store.trMemory(d.name.zh, l) : '', t = d.text.zh.trim() ? Store.trMemory(d.text.zh, l) : '';
+    return (d.name.zh.trim() && !n) || (d.text.zh.trim() && !t) ? null : [n, t];
+  }
+  function gInit(ctx) {
+    const id = ctx.params[0];
+    if (id === 'new') {
+      const ex = ctx.query.ex; if (!Store.exhibit(ex)) { G = null; return; }
+      const d = Store.blankGuide(ex, ctx.query.unit || '');
+      G = { id: null, ex, d, base: JSON.stringify(d), lang: 'zh', showErr: false, pin: null, ai: '', upErr: {} };
+    } else {
+      const rec = Store.guide(id); if (!rec) { G = null; return; }
+      const d = Store.clone(Store.cur(rec));
+      G = { id, ex: rec.ex, d, base: JSON.stringify(d), lang: keepLang || 'zh', showErr: false, pin: null, ai: '', upErr: {} };
+    }
+    keepLang = '';
+  }
+  const gRec = () => (G.id ? Store.guide(G.id) : null);
+  const gDirty = () => !!G && (JSON.stringify(G.d) !== G.base || (!G.id && !!G.pin));
+  const gPin = () => (G.id ? Store.pin(G.id) : G.pin);
+  const gChecks = () => Store.guideChecks(G.d, G.id, G.pin);
+  const gRO = () => !Store.can('edit', G.ex);
+  const gTitle = () => G.d.name.zh.trim() || (G.id ? '未命名的導覽內容' : '新增導覽內容');
+  const txtLabel = () => (G.d.kind === 'voice' ? '逐字稿' : '介紹文字');
+  /* 目前要顯示在欄位旁的錯誤。編號重複隨時顯示；其他只在按過上架被擋之後顯示 */
+  function gErrors() {
+    const d = G.d, e = {}, dup = d.kind === 'voice' && Store.findNo(d.no, G.id);
+    if (dup) e['f-no'] = d.no + ' 已經被〈' + Store.guideName(dup) + '〉使用，請換一個編號';
+    if (!G.showErr) return e;
+    if (!d.name.zh.trim()) e['f-name-zh'] = '填寫繁體中文名稱';
+    if (!d.text.zh.trim()) e['f-text-zh'] = '填寫繁體中文' + txtLabel();
+    if (!(d.alt || '').trim()) e['f-alt'] = '描述圖片內容';
+    if (d.kind === 'voice' && !dup && !/^\d{3}$/.test(d.no)) e['f-no'] = '填寫三位數編號';
+    return e;
+  }
+  function gHead() {
+    const rec = gRec(), ex = Store.exhibit(G.ex);
+    return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: ex.feed.name, href: '#/exhibits/' + G.ex }, { label: gTitle() }], title: gTitle(), rec, dirty: gDirty(),
+      extraTags: G.d.maint.on ? tag('維護中', 'warn', 'wrench') : '', canEdit: !gRO(), canPublish: Store.can('publish', G.ex) });
+  }
+  function gSummary() {
+    if (!G.showErr) return '';
+    const miss = gChecks().must.filter(m => !m.ok);
+    return miss.length ? UI.notice({ kind: 'error', id: 'g-errsum', title: '還有 ' + miss.length + ' 項沒完成，不能上架', list: miss.map(m => ({ text: m.label + '：' + m.todo, field: m.field })) }) : '';
+  }
+  function gLangTabs() {
+    return UI.tabs(st().langs.map(l => { const s = l.k === 'zh' ? null : Store.TR_STATE[Store.trState(G.d, l.k)]; return { k: l.k, label: l.n, lang: l.tag, extra: s ? tag(s.short, s.tag, s.tag === 'ai' ? 'sparkles' : null) : '' }; }), G.lang, 'glang', { cls: 'tabs--lang', label: '語言' });
+  }
+  function gTrHead() {
+    const l = G.lang, s = Store.trState(G.d, l), S = Store.TR_STATE[s], ro = gRO(), has = (G.d.name[l] || '').trim() || (G.d.text[l] || '').trim(), busy = G.ai === l;
+    return tag(S.label, S.tag, s === 'ai' ? 'sparkles' : null) + '<span class="bilingual__grow">' + (busy ? '正在翻譯…' : S.note) + '</span>' +
+      (ro ? '' : btn(has ? '重新翻譯' : 'AI 翻譯', { sm: true, variant: has ? 'ghost' : '', icon: 'sparkles', act: 'ai', busy }) +
+        (s === 'ai' || s === 'draft' ? btn('標為已審核', { sm: true, icon: 'check', act: 'tr-review', disabled: busy }) : s === 'stale' ? btn('標為已更新', { sm: true, icon: 'check', act: 'tr-review', disabled: busy }) : ''));
+  }
+  function gCardText() {
+    const d = G.d, l = G.lang, ro = gRO(), err = gErrors(), tl = txtLabel();
+    let body;
+    if (l === 'zh') {
+      body = field('名稱', input({ id: 'f-name-zh', value: d.name.zh, bind: 'name.zh', disabled: ro, error: err['f-name-zh'], attrs: { maxlength: 60 } }), { id: 'f-name-zh', req: '上架必填', error: err['f-name-zh'] }) +
+        field(tl, textarea({ id: 'f-text-zh', value: d.text.zh, bind: 'text.zh', cls: 'textarea--tall', disabled: ro, error: err['f-text-zh'], hint: 1 }), { id: 'f-text-zh', req: '上架必填', error: err['f-text-zh'], hint: d.kind === 'voice' ? '音檔唸了什麼就寫什麼。觀眾可以邊聽邊看，外文翻譯也以這份為準。' : '觀眾在導覽頁讀到的文字，外文翻譯也以這份為準。' });
+    } else {
+      const tagL = st().langs.find(x => x.k === l).tag, busy = G.ai === l;
+      body = '<div class="bilingual__bar" id="g-trhead" role="status">' + gTrHead() + '</div>' + (G.aiErr === l && !busy ? KIT.aiFailNote('ai') : '') + '<div class="bilingual"><div class="bilingual__ref"><div class="bilingual__head">繁體中文（對照）</div>' +
+        '<div class="field"><p class="field__label">名稱</p><div class="reftext">' + esc(d.name.zh) + '</div></div><div class="field"><p class="field__label">' + tl + '</p><div class="reftext reftext--tall" tabindex="0" aria-label="繁體中文' + tl + '">' + esc(d.text.zh) + '</div></div></div>' +
+        '<div><div class="bilingual__head"><span lang="' + tagL + '">' + esc(langName(l)) + '</span></div>' +
+        field('名稱', input({ id: 'f-name-' + l, value: d.name[l], bind: 'name.' + l, disabled: ro || busy, attrs: { lang: tagL } }), { id: 'f-name-' + l }) +
+        field(tl, textarea({ id: 'f-text-' + l, value: d.text[l], bind: 'text.' + l, cls: 'textarea--tall', disabled: ro || busy, lang: tagL, placeholder: busy ? '翻譯中…' : '' }), { id: 'f-text-' + l }) + '</div></div>';
+    }
+    return '<section class="card" id="g-c-text"><div class="card__head"><h2 class="card__title">名稱與內容</h2></div><div id="g-langtabs">' + gLangTabs() + '</div><div class="card__body" role="tabpanel" aria-labelledby="tab-glang-' + l + '">' + body + '</div></section>';
+  }
+  /* 編號空著或重複時，直接給下一個可用的編號 */
+  function noHint() {
+    const d = G.d, free = !gRO() && (!d.no || Store.findNo(d.no, G.id)) ? Store.nextFreeNo(G.ex) : '';
+    return '觀眾在展場輸入這個編號，就會聽到這一則。' + (free ? '下一個可用的編號是 ' + free + '。 <button type="button" class="linkbtn" data-act="use-no">使用 ' + free + '</button>' : '');
+  }
+  /* 單元選單：展覽草稿裡的單元都選得到，還沒上線的標「未上線」；原本的單元不在了就顯示成「無單元」 */
+  function unitOpts() {
+    const us = Store.unitsOf(G.ex), d = G.d, o = [['', Store.ORPHAN]].concat(us.map(u => [u.id, u.name + (Store.unitLive(G.ex, u.id) ? '' : '（未上線）')]));
+    return o;
+  }
+  function gCardBasic() {
+    const d = G.d, ro = gRO(), ex = Store.exhibit(G.ex), err = gErrors(), voice = d.kind === 'voice';
+    return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
+      '<div class="fieldrow">' + field('導覽類型', seg('g-kind', [['voice', '語音導覽', 'audio'], ['text', '文字導覽', 'text']], d.kind, { label: '導覽類型', bind: 'kind', disabled: ro }), {}) +
+      (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : '') + '</div>' +
+      (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
+        { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '') +
+      '<div class="fieldrow mt-4">' + field('樓層', select({ id: 'f-floor', value: d.floor, bind: 'floor', disabled: ro, options: [['1F', '1F'], ['2F', '2F'], ['4F', '4F']] }), { id: 'f-floor' }) +
+      field('展區', input({ id: 'f-zone', value: d.zone, bind: 'zone', disabled: ro }), { id: 'f-zone' }) + '</div></div></section>';
+  }
+  function gCardImage() {
+    const d = G.d, ro = gRO(), err = gErrors();
+    return '<section class="card"><div class="card__head"><h2 class="card__title">圖片</h2></div><div class="card__body">' +
+      imgField({ id: 'f-img', title: '圖片', file: d.img, alt: d.alt, act: 'img', ro, removable: true, upErr: G.upErr.img, error: G.showErr && !d.img ? '上架前要上傳一張圖片' : '',
+        below: '<div class="mt-4">' + field('替代文字', input({ id: 'f-alt', value: d.alt, bind: 'alt', disabled: ro, error: err['f-alt'], hint: 1, attrs: { maxlength: 120 } }), { id: 'f-alt', req: '上架必填', error: err['f-alt'], hint: '描述圖片裡有什麼，使用報讀軟體的觀眾會聽到這段文字。' }) + '</div>' }) + '</div></section>';
+  }
+  function gCardAudio() {
+    const d = G.d, ro = gRO();
+    if (d.kind !== 'voice') return '';
+    const rows = st().tracks.map(t => {
+      const f = d.audio[t.k], src = Store.fileSrc(f), need = t.k === 'zh';
+      let sub = '';
+      if (f && !t.ui) { const n = (d.trackText[t.k] || '').trim().length; sub = '<br>逐字稿：' + (n ? '已填 ' + n + ' 字' : '還沒填') + (ro ? '' : '　<button type="button" class="linkbtn" data-act="track-text" data-k="' + t.k + '">' + (n ? '編輯逐字稿' : '填寫逐字稿') + '</button>'); }
+      return UI.fileRow({ id: 'f-audio-' + t.k, icon: 'audio', title: t.n + (need ? '（上架必填）' : ''), file: f, sub, error: G.upErr['a-' + t.k] || (need && !f && G.showErr ? '上架前要上傳中文音檔' : ''), blank: '尚未上傳',
+        actions: (f && src ? btn('試聽' + t.n + '音檔', { sm: true, icon: 'play', iconOnly: true, act: 'audio-play', data: { k: t.k }, cls: 'audiobtn', attrs: { 'aria-pressed': 'false' } }) : '') +
+          (ro ? '' : UI.filePick(f ? '更換' : '上傳', { sm: true, accept: 'audio/*,.mp3,.m4a,.wav', act: 'audio', data: { k: t.k }, aria: (f ? '更換' : '上傳') + t.n + '音檔' }) + (f ? btn('移除' + t.n + '音檔', { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'audio-remove', data: { k: t.k } }) : '')) });
+    }).join('');
+    return '<section class="card"><div class="card__head"><h2 class="card__title">音檔</h2><span class="card__meta">每個語言一個檔案，MP3、M4A 或 WAV</span></div><div class="card__body">' + rows + '</div></section>';
+  }
+  function gCardState() {
+    const d = G.d, ro = gRO();
+    return '<section class="card"><div class="card__head"><h2 class="card__title">展場狀態</h2></div><div class="card__body">' +
+      toggle('文物維護中', d.maint.on, { id: 'f-maint', act: 'maint', disabled: ro }) +
+      (d.maint.on ? '<div class="mt-4">' + field('給觀眾的說明', input({ id: 'f-maint-note', value: d.maint.note, bind: 'maint.note', disabled: ro, placeholder: '例：文物送修維護中，展櫃暫時以複製品展出', hint: 1, attrs: { maxlength: 80 } }), { id: 'f-maint-note', hint: '會顯示在導覽清單、導覽內頁和地圖上，導覽內容仍然可以聽。' }) + '</div>' : '') + '</div></section>';
+  }
+  function gCardPin() {
+    const p = gPin(), ro = gRO(), m = p && st().maps[p.floor];
+    return '<section class="card" id="f-pin" tabindex="-1"><div class="card__head"><h2 class="card__title">地圖位置</h2><span class="card__meta">' + (G.id ? '套用後前臺立即更新，不必按「更新」' : '跟著這則導覽內容一起儲存') + '</span></div><div class="card__body"><div class="minimap">' +
+      (p ? UI.miniMap(m, p) : '<div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div>') +
+      '<div class="stack stack--sm"><p class="strong">' + (p ? esc(m.name) + '（' + p.x + ', ' + p.y + '）' : '位置待確認') + '</p>' +
+      (p ? '' : '<p class="small muted">還沒設定位置的導覽內容照樣可以上架，只是觀眾在地圖上找不到它。</p>') +
+      '<div>' + btn(ro ? '查看地圖' : p ? '調整位置' : '設定位置', { icon: 'pin', act: 'pin-edit', disabled: ro && !p }) + '</div></div></div></div></section>';
+  }
+  /* 對應的手語影片：唯讀，對應關係在手語影片那邊設定；沒有就不顯示 */
+  function gCardSigns() {
+    if (!G.id) return '';
+    const list = Store.itemsOf('signs').filter(r => (Store.cur(r).guides || []).includes(G.id)); if (!list.length) return '';
+    return '<section class="card"><div class="card__head"><h2 class="card__title">對應的手語影片</h2><span class="card__meta">要改對應，到手語影片編輯頁</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">對應的手語影片</caption><thead><tr><th scope="col" class="table__grow">片名</th><th scope="col">狀態</th></tr></thead><tbody>' +
+      list.map(r => '<tr><td><a class="table__name" href="#/signs/' + r.id + '">' + esc(Store.itemName('signs', r)) + '</a></td><td>' + statusTag(r) + '</td></tr>').join('') + '</tbody></table></div></div></section>';
+  }
+  function gRail() { return UI.checklist(gChecks(), G.showErr); }
+  /* 輸入時只更新會變的小塊，不重畫整頁 */
+  function gLive() {
+    App.patch('g-head', gHead()); App.patch('g-rail', gRail()); App.patch('g-langtabs', gLangTabs());
+    if (G.lang !== 'zh') App.patch('g-trhead', gTrHead());
+    if (G.d.kind === 'voice') App.patch('f-no-hint', noHint());
+    const sum = document.getElementById('g-summary'); if (sum && G.showErr) sum.innerHTML = gSummary();
+    const errs = gErrors();
+    ['f-name-zh', 'f-text-zh', 'f-alt', 'f-no'].forEach(id => {
+      const el = document.getElementById(id); if (!el) return;
+      let p = document.getElementById(id + '-err'); const msg = errs[id];
+      if (msg) { el.setAttribute('aria-invalid', 'true'); if (!p) { p = document.createElement('p'); p.className = 'field__error'; p.id = id + '-err'; el.insertAdjacentElement('afterend', p); } p.innerHTML = icon('alert-circle', 'ic--sm') + '<span>' + esc(msg) + '</span>'; }
+      else { el.removeAttribute('aria-invalid'); if (p) p.remove(); }
+    });
+    document.title = gTitle() + ' - ' + App.SITE;
+  }
+  function gSave(mode) {
+    const rec = gRec(), live = rec && rec.status === 'published', d = G.d;
+    if (d.kind === 'voice' && Store.findNo(d.no, G.id)) { UI.toast('編號 ' + d.no + ' 重複了，換一個才能儲存', { kind: 'error' }); App.focusField('f-no'); return false; }
+    if (mode !== 'draft' && !gChecks().ready) {
+      G.showErr = true; if (G.lang !== 'zh') G.lang = 'zh';
+      App.paint(true); gLive(); UI.announce('還有 ' + gChecks().must.filter(m => !m.ok).length + ' 項沒完成，不能' + (live ? '更新' : '上架'));
+      const s = document.getElementById('g-errsum'); if (s) { s.scrollIntoView({ block: 'center' }); s.focus({ preventScroll: true }); }
+      return false;
+    }
+    const snap = Store.clone(d); if (snap.kind === 'text') snap.no = '';
+    const m = mode === 'draft' ? 'draft' : live ? 'update' : 'publish', wasNew = !G.id;
+    const out = Store.saveGuide(G.id, G.ex, snap, m);
+    if (wasNew && G.pin) Store.setPin(out.id, G.pin, '導覽內容', Store.guideName(out));
+    const v = Store.curV(out);
+    UI.toast(m === 'draft' ? '草稿已儲存（第 ' + v + ' 版）' + (out.liveV ? '，觀眾看到的仍是第 ' + out.liveV + ' 版' : '') : m === 'update' ? '已更新，線上換成第 ' + v + ' 版' : '已上架，觀眾現在看得到這一則');
+    keepLang = G.lang;
+    if (wasNew) App.go('guides/' + out.id, { replace: true, force: true });
+    else { gInit({ params: [G.id], query: {} }); App.paint(true); }
+    return true;
+  }
+  App.page('guide', {
+    route: /^guides\/([^/]+)$/, nav: 'exhibits',
+    title: () => (G ? gTitle() : '找不到導覽內容'),
+    enter(ctx) { gInit(ctx); },
+    dirty: gDirty, leave: cb => leaveDialog(() => gSave('draft'))(cb),
+    preview() { if (!G) return {}; const rec = gRec(), live = rec && Store.liveSnap(rec); return { go: live && live.no ? 'pt:' + live.no : 'ex:' + G.ex, label: gTitle(), lang: G.lang }; },
+    reveal(id, lang) { const want = lang || (/-(en|ja|ko)$/.exec(id || '') || [])[1] || (/^f-(name|text)-zh$/.test(id || '') ? 'zh' : ''); if (want && want !== G.lang) { G.lang = want; App.paint(true); } },
+    render() {
+      if (!G) return '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這則導覽內容', desc: '它可能已經被刪除。', action: '<a class="btn" href="#/exhibits">回到展覽列表</a>' }) + '</div></div>';
+      if (!Store.can('view', G.ex)) { App.setDenied(true); return App.noAccess('這檔展覽的導覽內容'); }
+      if (!G.id && gRO()) { App.setDenied(true); return App.noAccess('新增導覽內容'); }
+      return '<div class="page"><div class="pagehead pagehead--sticky" id="g-head">' + gHead() + '</div>' + readonlyNote(G.ex) + '<div id="g-summary">' + gSummary() + '</div>' +
+        '<div class="editgrid"><div>' + gCardBasic() + gCardImage() + gCardText() + gCardAudio() + gCardState() + gCardPin() + gCardSigns() +
+        (G.id && Store.can('delete', G.ex) ? '<div class="row mt-5">' + btn('刪除這則導覽內容', { variant: 'danger', icon: 'trash', act: 'g-delete' }) + '</div>' : '') +
+        '</div><aside class="editgrid__rail" id="g-rail">' + gRail() + '</aside></div></div>';
+    },
+    onField(path, v, el) {
+      if (path === 'no') { const c = v.replace(/\D/g, '').slice(0, 3); if (c !== v) el.value = c; v = c; }
+      setPath(G.d, path, v);
+      const m = /^(name|text)\.(en|ja|ko)$/.exec(path);
+      if (m) { const l = m[2], has = G.d.name[l].trim() || G.d.text[l].trim(); if (has && !G.d.tr[l]) G.d.tr[l] = { s: 'draft', src: Store.srcKey(G.d) }; if (!has) delete G.d.tr[l];
+        if (G.aiErr === l) { G.aiErr = ''; KIT.clearAiFail(); } }
+      if (path === 'kind') { App.paint(true); gLive(); return; }
+      gLive();
+    },
+    files: {
+      img(f) { UI.readImage(f).then(m => { G.d.img = { mid: Store.addMedia(m), name: m.name, size: m.size }; G.upErr.img = ''; App.paint(true); gLive(); const a = document.getElementById('f-alt'); if (a && !a.value) a.focus(); }).catch(e => { G.upErr.img = e.message; App.paint(true); }); },
+      audio(f, el) {
+        const k = el.dataset.k, name = st().tracks.find(t => t.k === k).n;
+        UI.readAudio(f).then(m => { G.d.audio[k] = { mid: Store.addMedia({ name: m.name, size: m.size, type: m.type, dur: m.dur }, m.url, m.file), name: m.name, size: m.size, dur: m.dur }; G.upErr['a-' + k] = ''; UI.stopAudio(); App.paint(true); gLive(); UI.toast(name + '音檔已換成 ' + m.name + '，存檔後生效'); })
+          .catch(e => { G.upErr['a-' + k] = e.message; App.paint(true); });
+      },
+    },
+    acts: {
+      glang(el) { G.lang = el.dataset.k; App.paint(true); const t = document.getElementById('tab-glang-' + G.lang); if (t) t.focus(); },
+      'use-no'() { G.d.no = Store.nextFreeNo(G.ex); App.paint(true); gLive(); const i = document.getElementById('f-no'); if (i) i.focus(); },
+      'img-remove'() { G.d.img = null; App.paint(true); gLive(); },
+      'audio-remove'(el) { UI.stopAudio(); delete G.d.audio[el.dataset.k]; App.paint(true); gLive(); },
+      'audio-play'(el) { UI.toggleAudio(Store.fileSrc(G.d.audio[el.dataset.k]), el); },
+      'track-text'(el) {
+        const k = el.dataset.k, name = st().tracks.find(t => t.k === k).n;
+        UI.dialog({ title: name + '逐字稿', size: 'md', body: field(name + '逐字稿', textarea({ id: 'tt-text', value: G.d.trackText[k] || '', cls: 'textarea--tall', hint: 1 }), { id: 'tt-text', hint: '音檔唸了什麼就寫什麼，觀眾聽這個語言時會看到這份逐字稿。' }),
+          foot: btn('取消', { act: 'dlg-close' }) + btn('完成', { variant: 'primary', act: 'ok' }),
+          onAct(a, b, c) { if (a !== 'ok') return; G.d.trackText[k] = c.root.querySelector('#tt-text').value; c.close(); App.paint(true); gLive(); } });
+      },
+      maint() { G.d.maint.on = !G.d.maint.on; App.paint(true); gLive(); const n = document.getElementById(G.d.maint.on ? 'f-maint-note' : 'f-maint'); if (n) n.focus(); },
+      async ai() {
+        const l = G.lang, d = G.d;
+        if (!d.name.zh.trim() && !d.text.zh.trim()) { UI.toast('先填繁體中文的名稱或內容，才有東西可以翻譯', { kind: 'error' }); return; }
+        if ((d.name[l] || '').trim() || (d.text[l] || '').trim()) { const ok = await UI.confirm({ title: '重新翻譯 ' + langName(l) + '？', ok: '重新翻譯', body: '<p>目前的 ' + langName(l) + ' 名稱與內容會被新的 AI 翻譯蓋掉。</p>' }); if (!ok) return; }
+        G.ai = l; G.aiErr = ''; App.paint(true); const me = G;
+        setTimeout(() => {
+          if (G !== me) return;
+          const r = aiTranslate(d, l); G.ai = '';
+          if (r) { d.name[l] = r[0]; d.text[l] = r[1]; d.tr[l] = { s: 'ai', src: Store.srcKey(d) }; } else G.aiErr = l;
+          if (App.ctx.id !== 'guide') return;
+          App.paint(true); gLive(); const f = document.getElementById('f-text-' + l); if (f && G.lang === l) f.focus({ preventScroll: true });
+          if (r) UI.toast('AI 已產生 ' + langName(l) + ' 草稿。看過、改好之後按「標為已審核」');
+        }, 1300);
+      },
+      'tr-review'() {
+        const l = G.lang, d = G.d, stale = Store.trState(d, l) === 'stale';
+        if (!(d.text[l] || '').trim() && !(d.name[l] || '').trim()) return;
+        d.tr[l] = { s: 'reviewed', src: Store.srcKey(d) }; App.paint(true); gLive();
+        UI.toast(langName(l) + ' ' + (stale ? '已標為更新完成' : '已標為已審核，前臺不再顯示「AI 翻譯」') + '，存檔後生效');
+      },
+      async 'pin-edit'() {
+        const ro = gRO(), cur = gPin(), others = [];
+        Object.entries(st().pins).forEach(([id, p]) => { if (id !== G.id) others.push(p); });
+        st().signs.forEach(s => { if (s.pin && s.pin.tbd) others.push(s.pin); });
+        const p = await UI.mapPicker({ title: '地圖位置：' + gTitle(), maps: st().maps, floors: ['site', '1F', '2F', '4F'], defaultFloor: G.d.floor, value: cur, others, readonly: ro, live: !!G.id });
+        if (p === undefined || ro) return;
+        if (G.id) Store.setPin(G.id, p, '導覽內容', gTitle()); else G.pin = p;
+        let note = '';
+        if (p && p.floor !== G.d.floor && /^[124]F$/.test(p.floor)) { G.d.floor = p.floor; note = '，樓層也改成 ' + p.floor; }
+        App.paint(true); gLive(); UI.toast(p ? '地圖位置已' + (cur ? '更新' : '設定') + note : '地圖位置已清除');
+      },
+      'save-draft'() { gSave('draft'); }, publish() { gSave('publish'); },
+      async unpublish() {
+        const ok = await UI.confirm({ title: '下架「' + gTitle() + '」？', ok: '下架', danger: true, body: '<p>下架後，觀眾就聽不到、也找不到這一則。</p><p>文字、音檔、翻譯與版本都會保留，之後可以再上架。</p>' });
+        if (!ok) return; Store.unpublishGuide(G.id); App.paint(true); gLive(); UI.toast('已下架，資料都保留著');
+      },
+      versions() {
+        const rec = gRec();
+        openVersions({ rec, diff: (a, b) => Store.diffGuide(a, b, G.ex), canEdit: !gRO(), dirty: gDirty,
+          note: n => { const u = (rec.versions.find(x => x.n === n).snap.unit) || ''; return u && !Store.unitsOf(G.ex).some(x => x.id === u) ? '<p class="strong">第 ' + n + ' 版的單元已經不在了，還原後這則會放在「' + Store.ORPHAN + '」。</p>' : ''; },
+          restore(n) { const nn = Store.restoreGuide(G.id, n); keepLang = G.lang; gInit({ params: [G.id], query: {} }); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，按「' + (rec.liveV ? '更新' : '上架') + '」才會上線'); } });
+      },
+      'g-delete'() { const ex = G.ex; deleteGuide(G.id, () => { G = null; App.go('exhibits/' + ex, { force: true }); }); },
+    },
+  });
+
+  /* 其他頁面共用的編輯頁零件 */
+  window.PX = { editHead, openVersions, leaveDialog, readonlyNote, imgField, nameDialog, statusTag, setPath, textDiff, OFFICIAL };
+})();

@@ -810,7 +810,6 @@ video.sgv{pointer-events:none} video.sgv::-webkit-media-controls,video.sgv::-web
 .revbox .revstars{display:flex;gap:2px;margin-left:-6px} .revbox .revstars i{font-style:normal;font-size:22px;line-height:1;color:#D8D2C6;padding:0 4px}
 .revbox .revstars button{width:40px;height:40px;font-size:26px;line-height:1;color:#D8D2C6} .revbox .revstars button.on{color:var(--gold-mid)}
 .revbox .revph{font-size:14px;color:var(--text2)} .revbox .revlg{align-self:flex-end;font-size:13px;font-weight:500;color:var(--teal7)}
-.revbox textarea{width:100%;border:0;padding:0;font:400 14px/1.6 'Noto Sans TC',sans-serif;color:var(--text);resize:none;background:transparent;outline:none}
 .revbox.on:focus-within{border-color:var(--teal7)}
 .revft{display:flex;align-items:center;justify-content:space-between;gap:8px} .revft small{font-size:12px;color:var(--text2)} .revft .tealbtn{min-width:88px;height:40px;border-radius:20px;padding:0 18px;font-size:14px} .revft .tealbtn:disabled{opacity:.4}   /* 2026-11-20：評論輸入框放在第一則評論的位置 */
 .starbtn{width:44px;height:44px;font-size:30px;line-height:1;color:#D8D2C6}.starbtn.on{color:var(--gold-mid)}
@@ -1006,18 +1005,23 @@ const gDur=t=>Math.max(60,Math.round((t||'').length/4));
 const PERM_NO={}; PERM_NO.gall='100';
 PERM_UNITS.forEach((u,ui)=>{ PERM_NO['gu'+ui]=(ui+1)+'50';
   PERM_GUIDE.filter(x=>x.u===ui).forEach((x,j)=>{ PERM_NO[x.id]=''+(ui+1)+(51+j); }); });
-PERM_GUIDE.forEach(g=>{ const sv=g.sv?'sign/'+g.sv+'.mp4':'', u=PERM_UNITS[g.u];
-  ITEMS[g.id]=Object.assign({ n:g.n, no:PERM_NO[g.id], unit:u, zone:u.replace(/^.、/,''), fl:'2F', voice:false, lv:2, txt:g.txt, img:g.img||EXHIBITIONS.perm.hero },
+/* 2026-12-18：沒有單元、或單元已經不在的導覽（g.u 對不到 PERM_UNITS）不會消失——unit 留空，收在「無單元」群組。
+   這個群組和單元同一層，PERM_LOOSE_AT＝排在第幾個單元前面（0＝展覽總說後面、第一個單元前面；等於單元數＝所有單元後面），由後臺展覽編輯的導覽結構決定 */
+const PERM_LOOSE_AT=0;
+PERM_GUIDE.forEach(g=>{ const sv=g.sv?'sign/'+g.sv+'.mp4':'', u=PERM_UNITS[g.u]||'';
+  ITEMS[g.id]=Object.assign({ n:g.n, no:PERM_NO[g.id]||'', unit:u, zone:u.replace(/^.、/,''), fl:'2F', voice:false, lv:2, txt:g.txt, img:g.img||EXHIBITIONS.perm.hero },
     sv?{ sign:true, sv, sp:'sign/'+g.sv+'.jpg', d:g.d||120 }:{ tonly:true, d:gDur(g.txt) }); });   /* 2026-11-27：圖片與手語影片長度改由 PERM_GUIDE 自帶（原本是去查展品資料） */
 EXHIBITIONS.perm.guide=(()=>{ const intro=EXHIBITIONS.perm.intro||'', hero=EXHIBITIONS.perm.hero;
   ITEMS.gall={ n:'展覽總說', no:PERM_NO.gall, unit:'', zone:'', fl:'2F', voice:false, tonly:true, lv:0, txt:intro, img:hero, d:gDur(intro) };
-  return ['gall'].concat(PERM_UNITS.flatMap((u,ui)=>{
+  const groups=PERM_UNITS.map((u,ui)=>{
     const t=(PERM_UNIT_TXT[ui]||'').trim(), first=PERM_GUIDE.find(g=>g.u===ui), out=[];
     if(t){ const id='gu'+ui;   /* 留空＝這個單元還沒有單元總說，清單只畫標題、不排成一則 */
       ITEMS[id]={ n:u, no:PERM_NO[id], unit:u, zone:u.replace(/^.、/,''), fl:'2F', voice:false, tonly:true, lv:1, unitIntro:true,
         txt:t, img:(first||{}).img||hero, d:gDur(t) }; out.push(id); }   /* 單元總說的圖＝這個單元第一個子單元的圖（2026-11-27：改為直接取檔名，原本是回查展品） */
     PERM_GUIDE.filter(g=>g.u===ui).forEach(g=>{ out.push(g.id); });   /* 2026-11-27：第三層展品已移除，清單只到子單元 */
-    return out; })); })();
+    return out; });
+  groups.splice(Math.max(0,Math.min(groups.length,PERM_LOOSE_AT)),0,PERM_GUIDE.filter(g=>!PERM_UNITS[g.u]).map(g=>g.id));   /* 無單元群組：前臺不畫群組標題，一則一則直接列 */
+  return ['gall'].concat(groups.flat()); })();
 /* 2026-12-01：手語線改讀影片自己的清單，不再是導覽清單的子集。
    館方 30 支常設展手語影片是照「敘事單元」錄的（山海之間 1–7、新秩序 1–9…），切分方式跟導覽清單的
    展覽→單元→子單元對不起來；影片原本只是導覽則上的一個 sv 欄位（一則最多一支），對不到則的影片
@@ -1616,7 +1620,12 @@ const SIGN_SW={en:{q:'Sign language videos are available in the Chinese interfac
   ja:{q:'手話動画は中国語の画面でご覧いただけます。中国語に切り替えますか？',yes:'中国語に切り替える',no:'日本語のままにする'},
   ko:{q:'수어 영상은 중국어 화면에서 제공됩니다. 중국어로 전환할까요?',yes:'중국어로 전환',no:'한국어 유지'}};
 const signAsked=()=>{ try{ return S.signAsked||sessionStorage.getItem('signAsked')==='1'; }catch(e){ return !!S.signAsked; } };
-function signAnswer(sw){ S.signAsked=true; try{ sessionStorage.setItem('signAsked','1'); }catch(e){} S.sheet=null; if(sw) setLang('zh'); else render(); }
+function signAnswer(sw){ S.signAsked=true; try{ sessionStorage.setItem('signAsked','1'); }catch(e){} S.sheet=null; const t=S.signGo; S.signGo=null; if(sw){ setLang('zh'); if(t!=null) goSign(t); } else render(); }
+/* 2026-12-18：手語專用 QR Code。?go=sign 開手語導覽介紹頁（無障礙專區的卡片點進去的那一頁）；?go=sign:12 直接播館方第 12 支手語影片，找不到那一支就回介紹頁。
+   手語影片只在中文介面提供：外文介面掃進來先問要不要切成中文（signLangModal），不切就留在首頁 */
+function goSign(n){ const ks=signOnlyEx(); if(!ks.length){ S.screen='home'; render(true); return; }
+  if(n) for(const k of ks){ const id=lineOf(k,'sign').ids.find(i=>it(i).sv==='sign/'+n+'.mp4'); if(id){ S._full=true; play(id,{type:'ex',key:k,sg:true}); S.hist=['home']; return; } }
+  openEx(ks.includes('perm')?'perm':ks[0],'sign'); S.hist=['home']; }
 function signLangModal(){ const t=SIGN_SW[S.lang];
   return `<div class="dim"></div><div class="lgmodal" role="dialog" aria-modal="true" aria-labelledby="signQ" translate="no" lang="${LANGS[S.lang][1]}">
     <p id="signQ" style="font-size:16px;line-height:1.6;color:var(--ink);font-weight:500">${t.q}</p>
@@ -1791,7 +1800,7 @@ function scrEx(){
   if(S.exTab==='theme') S.exTab='intro';             // 舊的「主題」分頁已拿掉
   /* 2026-11-16 留言：展品列表不再是獨立分頁，三個分頁改成同一頁的錨點，點了捲到該區塊、捲動時跟著高亮 */
   const LN=lineOf(k,S.exLine), SGN=!!LN&&LN.key==='sign', noGuide=!LN||!LN.ids.length;   /* 2026-11-18：整頁照「導覽線」畫——從無障礙專區進來是手語線，其他入口都是主線 */
-  const tabDefs = [['intro','展覽介紹'],...(noGuide?[]:[['works','導覽列表']]),['rev','評論']];   // 2026-10-29 拿掉常設展的「主題」分頁（主題路線在首頁另有入口）
+  const tabDefs = [['intro','展覽介紹'],...(noGuide?[]:[['works','導覽列表']]),['rev','評分']];   // 2026-10-29 拿掉常設展的「主題」分頁（主題路線在首頁另有入口）
   const tabs = `<div class="tabs2">${tabDefs.map(([t,l])=>`
       <button data-sec="${t}" aria-current="${S.exTab===t}" class="${S.exTab===t?'on':''}" onclick="exJump('${t}')">${l}</button>`).join('')}</div>`;   /* 2026-11-20 留言（更正）：三個分頁一致，點了捲到該區塊；底部清單面板改由區塊右上的「全部 N 則」打開 */
   const tp = `tabpane ${S.tabDir||''}`;
@@ -2066,39 +2075,39 @@ function nextExDlg(){ const p=S.player; if(S.screen!=='player'||S.sheet||!p||p.c
   const list=ctxList(p.ctx); if(list[list.indexOf(p.id)+1]||S.nextExOff===p.id) return '';
   const c=nextExCard(p.ctx.key); return c?`<div class="scr" style="background:transparent;z-index:45"><div class="dim"></div>${c}</div>`:''; }
 function nextExX(){ S.nextExOff=S.player&&S.player.id; render(); }
-/* 審查 #20、22／簡報 P14：展覽評論與評分——要登入、館方審核後公開；不登入也能用全部導覽 */
-const REVIEWS={perm:{list:[['王＊＊','11/10',5,'手語影片很清楚，跟著展區一路看下來不會迷路。'],['Lin＊＊','11/08',4,'展品很多，建議先選一條主題路線再逛。'],['吳＊＊','11/07',5,'帶爸媽來，文字導覽字夠大，長輩看得很輕鬆。'],['Chen＊＊','11/05',5,'找廁所的功能很實用，地圖一點就帶過去。'],['許＊＊','11/03',4,'內容很豐富，一次逛不完，下次想再來聽後半段。'],['蔡＊＊','11/01',5,'主題路線「聽」很有趣，小孩一直要按下一站。']]},
-  zj:{list:[['陳＊＊','11/12',5,'媽祖神像的故事很好聽，小孩也聽得懂。'],['張＊＊','11/09',4,'導覽點不多，15 分鐘剛好。'],['楊＊＊','11/06',5,'展場燈光很美，配著語音導覽很有氣氛。'],['Lee＊＊','11/04',4,'英文導覽也有，帶外國朋友來很方便。']]},
-  asia:{list:[['黃＊＊','11/11',5,'走廊延伸展區差點錯過，還好地圖有標。'],['劉＊＊','11/08',4,'展品介紹寫得清楚，不聽語音也看得懂。'],['Wang＊＊','11/02',5,'很喜歡最後一區的互動，值得慢慢看。']]}};
+/* 審查 #20、22／簡報 P14：展覽評分——要登入；不登入也能用全部導覽。
+   2026-12-18：拿掉文字評論，只留星等。沒有文字就不需要審核，送出就直接計入平均 */
+const REVIEWS={perm:{list:[['王＊＊','11/10',5],['Lin＊＊','11/08',4],['吳＊＊','11/07',5],['Chen＊＊','11/05',5],['許＊＊','11/03',4],['蔡＊＊','11/01',5]]},
+  zj:{list:[['陳＊＊','11/12',5],['張＊＊','11/09',4],['楊＊＊','11/06',5],['Lee＊＊','11/04',4]]},
+  asia:{list:[['黃＊＊','11/11',5],['劉＊＊','11/08',4],['Wang＊＊','11/02',5]]}};
 /* 2026-11-20 留言：標頭的則數與平均分數一律從評論清單算，不再另外寫死（原本寫 128 則、清單只有 2 則） */
 Object.values(REVIEWS).forEach(R=>{ R.n=R.list.length; R.avg=Math.round(R.list.reduce((t,r)=>t+r[2],0)/R.n*10)/10; });
-const REV_SHOW=3;   /* 一開始先列最新 3 則，其餘按「看全部」在原地展開 */
 const stars=(n,sz)=>`<span class="stars" aria-hidden="true">${[1,2,3,4,5].map(i=>`<i class="${i<=Math.round(n)?'on':''}" style="font-size:${sz||14}px">★</i>`).join('')}</span>`;
-function exReviews(k){ const R=REVIEWS[k], mine=(S.myReview||{})[k];
+function revStat(k){ const R=REVIEWS[k], m=(S.myReview||{})[k], n=(R?R.n:0)+(m?1:0), sum=(R?R.list.reduce((t,r)=>t+r[2],0):0)+(m?m.s:0);   /* 平均與人數把自己剛送出的那一筆算進去 */
+  return { n, avg:n?Math.round(sum/n*10)/10:0 }; }
+function exReviews(k){ const mine=(S.myReview||{})[k], T=revStat(k);
   return `<section class="exrev" id="exSecRev" aria-labelledby="revH">
-    <div style="display:flex;align-items:center;justify-content:space-between;min-height:48px"><h2 id="revH">觀眾評論</h2>${R?`<span class="avg">${stars(R.avg)}<b>${R.avg}</b><span>・${R.n} 則</span></span>`:''}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;min-height:48px"><h2 id="revH">觀眾評分</h2>${T.n?`<span class="avg">${stars(T.avg)}<b>${T.avg}</b><span>${T.n} 人評分</span></span>`:''}</div>
     <div style="height:1px;background:var(--border);margin-bottom:4px"></div>
-    ${mine?'':revComposer(k)}   <!-- 2026-11-20 留言：輸入框直接放在第一則評論的位置；未登入點了先去登入 -->
-    ${mine?`<div class="rv mine"><div class="rh"><b>你的評論</b>${stars(mine.s,12)}<em>審核中</em></div>${mine.t?`<p>${mine.t.replace(/</g,'&lt;')}</p>`:''}<small>館方審核通過後才會公開</small></div>`:''}
-    ${R?R.list.slice(0,(S.revAll||{})[k]?R.n:REV_SHOW).map(([who,d,s,tx])=>`<div class="rv"><div class="rh"><b>${who}</b>${stars(s,12)}<span>${d}</span></div><p>${tx}</p></div>`).join('')+(R.n>REV_SHOW?`<button onclick="(S.revAll=S.revAll||{})['${k}']=!S.revAll['${k}'];render()" aria-expanded="${!!(S.revAll||{})[k]}" style="display:block;margin:4px auto 0;min-height:44px;font-size:13px;font-weight:500;color:var(--teal7)">${(S.revAll||{})[k]?'收合評論':`看全部 ${R.n} 則評論`}</button>`:''):`<p style="padding:12px 0;font-size:13px;color:var(--text2)">還沒有評論</p>`}
-    </section>`; }   /* 2026-11-20 留言：拿掉底部「經館方審核後公開」 */
-function revComposer(k){ const on=S.loggedIn, cur=S.revK===k, st=cur?S.revStar||0:0, tx=cur?S.revText||'':'';
-  if(!on) return `<button class="revbox" onclick="writeReview('${k}')" aria-label="寫評論（需要先登入）">
+    ${T.n?'':`<p style="padding:12px 0 0;font-size:13px;color:var(--text2)">還沒有人評分</p>`}
+    ${mine?`<div class="rv mine"><div class="rh"><b>你的評分</b>${stars(mine.s,16)}<span class="sr">${mine.s} 顆星</span></div></div>`:revComposer(k)}
+    </section>`; }
+function revComposer(k){ const on=S.loggedIn, cur=S.revK===k, st=cur?S.revStar||0:0;
+  if(!on) return `<button class="revbox" onclick="writeReview('${k}')" aria-label="為這檔展覽評分（需要先登入）">
       <span class="revstars" aria-hidden="true">${[1,2,3,4,5].map(()=>'<i>★</i>').join('')}</span>
-      <span class="revph">分享你的參觀感受…</span><span class="revlg">登入後寫評論</span></button>`;
+      <span class="revlg">登入後評分</span></button>`;
   return `<div class="revbox on" id="revBox">
     <div role="radiogroup" aria-label="評分" class="revstars">${[1,2,3,4,5].map(i=>`<button role="radio" aria-checked="${st===i}" aria-label="${i} 顆星" class="${i<=st?'on':''}" onclick="S.revK='${k}';S.revStar=${i};render()">★</button>`).join('')}</div>
-    <label class="sr" for="rvT_${k}">評論內容</label><textarea id="rvT_${k}" rows="3" maxlength="300" placeholder="分享你的參觀感受（選填，300 字內）" oninput="S.revK='${k}';S.revText=this.value">${tx.replace(/</g,'&lt;')}</textarea>
     <div class="revft"><small>${st?'':'先點星星評分'}</small><button class="tealbtn" ${st?'':'disabled aria-disabled="true"'} onclick="submitReview()">送出</button></div></div>`; }
 function writeReview(k){ if(!S.loggedIn){ S.afterLogin={rev:k}; go('login'); return; } S.revK=k; render(); const b=document.getElementById('revBox'); if(b) b.scrollIntoView({block:'center'}); }
-function submitReview(){ (S.myReview=S.myReview||{})[S.revK]={s:S.revStar,t:(S.revText||'').trim()}; S.sheet=null; render(); setTimeout(()=>toast('已送出，館方審核後公開'),60); }
-/* 審查 #22：會員誘因（活動通知、展覽電子報）＋我的評論 */
+function submitReview(){ (S.myReview=S.myReview||{})[S.revK]={s:S.revStar}; S.sheet=null; render(); setTimeout(()=>toast('已送出評分'),60); }
+/* 審查 #22：會員誘因（活動通知、展覽電子報）＋我的評分 */
 function memberExtras(){ const N=S.notif||(S.notif={ev:false,edm:false}), my=Object.entries(S.myReview||{});
   const tg=(k,t,s)=>`<button class="acrow" role="switch" aria-checked="${!!N[k]}" onclick="S.notif.${k}=!S.notif.${k};render()"><div style="flex:1"><b>${t}</b><small>${s}</small></div><span class="tgl${N[k]?' on':''}" aria-hidden="true"><i></i></span></button>`;
   return `<div style="padding:4px 0 12px">
     <div class="goldhead" style="padding:0 24px 8px"><i></i><b>通知與訂閱</b></div>
     ${tg('ev','活動通知','本日活動開始前 15 分鐘提醒（時光車站、VR、定時導覽）')}${tg('edm','展覽電子報','把你收藏的展品整理成一封信寄給你，新展開幕也會通知')}</div>
-    ${my.length?`<div style="padding:4px 24px 16px;display:flex;flex-direction:column;gap:8px"><div class="goldhead" style="padding:0"><i></i><b>我的評論</b></div>${my.map(([k,m])=>`<div class="rv mine"><div class="rh"><b>${EXHIBITIONS[k].n}</b>${stars(m.s,12)}<em>審核中</em></div>${m.t?`<p>${m.t.replace(/</g,'&lt;')}</p>`:''}</div>`).join('')}</div>`:''}`; }
+    ${my.length?`<div style="padding:4px 24px 16px;display:flex;flex-direction:column;gap:8px"><div class="goldhead" style="padding:0"><i></i><b>我的評分</b></div>${my.map(([k,m])=>`<div class="rv mine"><div class="rh"><b>${EXHIBITIONS[k].n}</b>${stars(m.s,12)}<span class="sr">${m.s} 顆星</span></div></div>`).join('')}</div>`:''}`; }
 /* 審查 #11：Sitemap——所有頁面一頁列出（AA 2.4.5 多種方式到達） */
 function scrSitemap(){ const a=(t,fn)=>`<li><button onclick="${fn}">${t}${img('ic-arrow-right-dark2.svg',14,14)}</button></li>`;
   const ex=Object.keys(EXHIBITIONS).filter(k=>!/^demo/.test(k)).map(k=>a(EXHIBITIONS[k].n,`openEx('${k}')`)).join('');
@@ -2170,7 +2179,7 @@ function listPane(c){   /* 2026-11-20：c＝從展覽頁打開時給的清單（
       const sub=[x.no?'#'+x.no:'', state, kind, x.maint?'維護中':'', x.pinTBD?'位置待確認':''].filter(Boolean).join('・');   /* 2026-12-01：補進來的手語影片還沒有展區點位，標出來（待與館方確認掛哪一區） */
       /* 2026-11-18：整張卡片本來就能按，右側不再放播放鍵（導覽形式不一定是語音），改成中性的箭頭 */
       /* 2026-11-18：三層要一眼分得出來——單元灰底大卡、子單元白卡＋左側藍條、展品白卡＋縮圖 */
-      return `<li${unit||!tier?'':' class="lv'+lv+'"'}><button onclick="${live?`playIdx(${i})`:`S.sheet=null;play('${id}',${ctxJ})`}" aria-current="${now}" class="grow ${unit?'unit':obj?'item':'sub'}${now?' now':''}">
+      return `<li${unit||!tier||(lv===2&&!x.unit)?'':' class="lv'+lv+'"'}><button onclick="${live?`playIdx(${i})`:`S.sheet=null;play('${id}',${ctxJ})`}" aria-current="${now}" class="grow ${unit?'unit':obj?'item':'sub'}${now?' now':''}">
         ${p.ctx.type==='route'?`<span class="gn" aria-hidden="true">${rtNo(p.ctx.key,id)}</span>`:''}${obj?`<img src="${A(x.img)}" alt="">`:''}
         <span class="gt"><b>${x.n}</b><span class="gs">${sub}</span></span>
         <span class="gp" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></span></button></li>`; }).join(''); })()}</ol></div>`;
@@ -3241,7 +3250,7 @@ function scrMap(){ if(fvOn()&&S.fx) S.fx=null;   /* 2026-11-19 留言：全館�
 function goMember(){ S.loggedIn ? go('mylist') : go('login'); }
 function doLogin(){ const n=S.fav.size; S.loggedIn=true;
   { const el=document.getElementById('em'), em=((el&&el.value)||'').trim()||'nmth.visitor@gmail.com';
-    S.user={em, n:em.split('@')[0].replace(/[._-]+/g,' '), ini:(em[0]||'N').toUpperCase()}; }   /* 正式版改抓 OIDC 的 picture／name */ if(S.afterLogin&&S.afterLogin.rev){ const k=S.afterLogin.rev; S.afterLogin=null; back(); S.revK=k; S.revStar=0; S.revText=''; render(); setTimeout(()=>{ const b=document.getElementById('revBox'); if(b){ b.scrollIntoView({block:'center'}); } toast('已登入，可以寫評論了'); },60); return; } if(S.fromLanding) return loginToHome('已登入，收藏與收聽紀錄會保留在帳號裡'); S.screen='member'; render(true);   /* 登入頁換成會員中心，返回鍵不再回登入頁 */
+    S.user={em, n:em.split('@')[0].replace(/[._-]+/g,' '), ini:(em[0]||'N').toUpperCase()}; }   /* 正式版改抓 OIDC 的 picture／name */ if(S.afterLogin&&S.afterLogin.rev){ const k=S.afterLogin.rev; S.afterLogin=null; back(); S.revK=k; S.revStar=0; render(); setTimeout(()=>{ const b=document.getElementById('revBox'); if(b){ b.scrollIntoView({block:'center'}); } toast('已登入，可以評分了'); },60); return; } if(S.fromLanding) return loginToHome('已登入，收藏與收聽紀錄會保留在帳號裡'); S.screen='member'; render(true);   /* 登入頁換成會員中心，返回鍵不再回登入頁 */
   const el=document.createElement('div'); el.className='ltoast'; el.setAttribute('role','status');
   const nn=Object.keys(S.notes||{}).filter(id=>it(id)).length, parts=[n?`${n} 筆收藏`:'', nn?`${nn} 則筆記`:''].filter(Boolean);   /* 2026-11-18：規格 MEM-01／03——未登入時的收藏與筆記，登入時一起合併，提示也要講到筆記 */
   el.innerHTML=`${img('ic-check-toast.svg',16,16)}<span>${parts.length?`已將您未登入時的 ${parts.join('與 ')}合併至帳號`:'已登入'}</span>`; document.getElementById('app').appendChild(el); setTimeout(()=>el.remove(),2600); }
@@ -3251,7 +3260,7 @@ function scrLogin(){
     <div class="lgtop">
       <span style="width:56px;height:58px;overflow:hidden;position:relative;display:block"><img src="${A('logo-sprite.png')}" style="position:absolute;left:0;top:0;height:100%;width:524.66%;max-width:none" alt="國立臺灣歷史博物館"></span>
       <h1 style="font-weight:700;font-size:24px;line-height:normal;color:var(--ink)">臺史博手機導覽</h1>
-      <p style="font-size:13px;line-height:1.6;color:var(--text2);text-align:center;padding:0 32px">收藏展品、換手機接著聽、寫評論</p></div>   <!-- 審查 #22：會員誘因寫在登入頁 -->
+      <p style="font-size:13px;line-height:1.6;color:var(--text2);text-align:center;padding:0 32px">收藏展品、換手機接著聽、為展覽評分</p></div>   <!-- 審查 #22：會員誘因寫在登入頁 -->
     <div class="lgbot">
       ${btn('以 Google 帳號繼續')}${btn('以 Apple 帳號繼續')}${btn('以 LINE 帳號繼續')}
       <div style="display:flex;gap:12px;align-items:center;padding:8px 0"><i style="width:120px;height:1px;background:var(--border)"></i><span style="font-size:12px;color:var(--text2)">或使用 Email</span><i style="width:120px;height:1px;background:var(--border)"></i></div>
@@ -3705,6 +3714,12 @@ Object.assign(I18N.ja,{'商店':'ショップ','輕食區':'軽食コーナー'}
 Object.assign(I18N.ja,{'入口・8 號門':'入口・8番ゲート','出口・6 號門':'出口・6番ゲート','請戴耳機收聽，按播放開始':'イヤホンをご使用ください。再生ボタンで始まります'});
 Object.assign(I18N.ko,{'入口・8 號門':'입구 · 8번 문','出口・6 號門':'출구 · 6번 문','請戴耳機收聽，按播放開始':'이어폰을 착용해 주세요. 재생을 누르면 시작됩니다'});
 Object.assign(T_EN,{"斯土斯民：臺灣的故事":"Our Land, Our People: The Story of Taiwan","交會之島":"Taiwan, An Island on the Crossroads","發光的少女":"Tiyamacan: The Girl Who Glowed","史前人群的遷徙":"The Migration of Prehistoric Peoples","冒充「臺灣人」行騙世界！":"Counterfeit ‘Taiwanese’ Fools the World","明代東西洋航海圖":"The Selden Map of China","艾爾摩沙島荷蘭港口圖":"Spanish Map of Hermosa Showing the Dutch Port","地方會議與大肚王":"Landdag and the King of Middag","清朝的無戶籍者":"Unregistered Citizens of the Qing Dynasty","帝國與番界":"Empire and the Savage Border","平埔領袖潘踏比厘":"Indigenous Leader Phoann Ta̍h-pí-lî","原漢交易":"Trade between Indigenous Peoples and Han Chinese","「仙姑」金娘":"Witch or Goddess: Kim-niû","府城大商人林朝英":"Lin Chao-ying — Esteemed Tainan Businessman","行銷世界的臺灣茶":"Taiwan Tea — Sold Worldwide","走入教會":"Joining Churches","牡丹社少女阿臺":"Otai, a Girl from Mudan","鉅變 1895":"The Great Transformation of 1895","臺灣民主國":"Formosa Republic","派出所":"Police Stations","武裝反抗":"Armed Resistance","南無警察大菩薩":"Namo Buddha Policeman","警察大人":"Police Bosses","失落的大羽冠":"Lost Feather Headdress","新式糖廠":"New Sugar Refinery","臺灣速寫":"A Sketch of Taiwan","臺灣俯瞰圖":"Bird’s-Eye View of Taiwan","集章遊臺灣":"Collecting Stamps While Traveling in Taiwan","「國民」養成":"“Nationalist” Trained","新式教育":"New Education","臺灣文化協會":"Taiwanese Cultural Association","新女性":"Modern Women","街屋":"Shop Houses","雜貨店":"Grocery Stores","吳服屋":"Kimono Shops","寫真館":"Photo Studios","珈琲店與大眾文化":"Cafes and Mass Culture","診所":"Clinics","宜蘭戲院":"Ilan Theater","戰爭總動員":"Total Mobilization in the War","戰線後方的生活":"Life Behind the Front Line","二戰下的臺灣人":"Taiwanese People During World War II","戰爭記憶":"War Memories","戰後大遷徙":"Post-war Migration","二二八事件":"The 228 Incident","越禁越有勁":"The More It’s Banned, the More It Spreads","眷村記憶與文化":"Dependent Villages: Memories and Culture","爸爸的星象盤":"Dad’s Planisphere","地下經濟":"Underground Economy","臺灣經濟發展":"Taiwan’s Economic Development and Prospects for the Future","客廳即工場":"Your Living Room is a Factory","持續的挑戰":"Continuous Challenges","大家的博物館":"Museum for Everyone"});
+/* 2026-12-18：展覽評分只留星等 */
+Object.assign(T_EN,{"評分":"Rating","觀眾評分":"Visitor ratings","# 人評分":"# ratings","還沒有人評分":"No ratings yet","登入後評分":"Log in to rate","先點星星評分":"Tap a star to rate","你的評分":"Your rating","我的評分":"My ratings","已送出評分":"Rating submitted","已登入，可以評分了":"Logged in. You can rate now.","為這檔展覽評分（需要先登入）":"Rate this exhibition (login required)","# 顆星":"# stars","收藏展品、換手機接著聽、為展覽評分":"Save favorites, continue on another phone, rate exhibitions"});
+Object.assign(I18N.ja,{"評分":"評価","觀眾評分":"来館者の評価","# 人評分":"#人が評価","還沒有人評分":"まだ評価はありません","登入後評分":"ログインして評価する","先點星星評分":"星をタップして評価","你的評分":"あなたの評価","我的評分":"私の評価","已送出評分":"評価を送信しました","已登入，可以評分了":"ログインしました。評価できます","為這檔展覽評分（需要先登入）":"この展示を評価する（ログインが必要）","# 顆星":"星#つ","收藏展品、換手機接著聽、為展覽評分":"お気に入り保存・別のスマホで続きから・展示を評価"});
+Object.assign(I18N.ko,{"評分":"평점","觀眾評分":"관람객 평점","# 人評分":"#명 평가","還沒有人評分":"아직 평점이 없습니다","登入後評分":"로그인하고 평가하기","先點星星評分":"별을 눌러 평가하세요","你的評分":"내 평점","我的評分":"내 평점","已送出評分":"평점을 보냈습니다","已登入，可以評分了":"로그인했습니다. 평가할 수 있습니다","為這檔展覽評分（需要先登入）":"이 전시 평가하기(로그인 필요)","# 顆星":"별 #개","收藏展品、換手機接著聽、為展覽評分":"즐겨찾기 저장·다른 휴대폰에서 이어 듣기·전시 평가"});
+/* 2026-12-18：補齊缺的介面譯文（本日活動英文、全部展覽日韓文） */
+Object.assign(T_EN,{"本日活動":"Today's Events"}); Object.assign(I18N.ja,{"送出":"送信","全部展覽":"すべての展示"}); Object.assign(I18N.ko,{"送出":"보내기","全部展覽":"전체 전시"});
 const T_EN_N = {}; for(const k in T_EN){ if(k.includes('#')) T_EN_N[k]=T_EN[k]; }
 const SEP_EN={'・':' · ','｜':' | ','，':', ','、':', ','：':': ','／':' / ','（':' (','）':')','。':'. ','；':'; ','！':'! ','？':'? '};
 const RX_EN=[   /* 含任意文字的句型：() 裡的文字再拿去對照 */
@@ -3945,6 +3960,7 @@ function render(resetScroll, anim){
   html+=scanFab();
   if(S.sheet==='exlist') html+=`<div class="scr" style="background:transparent;z-index:45">${exListSheet()}</div>`;
   if(S.sheet==='fbm') html+=`<div class="scr" style="background:transparent;z-index:45">${fbModal()}</div>`;
+  if(S.sheet==='signq') html+=`<div class="scr" style="background:transparent;z-index:45">${signLangModal()}</div>`;
   if(S.sheet==='howto') html+=`<div class="scr" style="background:transparent;z-index:45">${howtoSheet()}</div>`;
   app.innerHTML=html; i18nStart(); if(S.lang!=='zh') i18nNode(app);
   /* 2026-11-24 留言：首頁主視覺的慢速平移每次重畫（開、關面板）都會從頭播、圖片瞬間跳回起點看起來像閃一下——接回同一條時間軸繼續播 */
@@ -4055,6 +4071,7 @@ if(!__GO[0]&&!new URLSearchParams(__QS).has('skip')){ S.screen='landing'; preloa
   if(__GO[0]==='tour'&&EXHIBITIONS[__GO[1]]){ const k=__GO[1], l=exBase(k), i=Math.max(0,Math.min(l.length-1,(+__GO[2]||1)-1));   /* ?go=tour:perm:3 展覽導覽聽到第 3 則（前面的已聽完） */
     S.heard[k]=new Set(l.slice(0,i)); S._full=true; play(l[i],{type:'ex',key:k}); S.hist=['home']; return; }
   if(__GO[0]==='pre'){ startPre(); S.hist=['home']; return; }
+  if(__GO[0]==='sign'){ const n=/^[\w-]+$/.test(__GO[1]||'')?__GO[1]:''; if(S.lang!=='zh'&&SIGN_SW[S.lang]){ S.signGo=n; S.sheet='signq'; return; } goSign(n); return; }   /* 掃手語專用 QR Code */
   if(__GO[0]==='home'&&({map:1,route:1})[__GO[1]]){ const sec=__GO[1]==='map'?'secMap':'secRt'; let done=false; const j=()=>{ if(done||S.screen!=='home') return; const sc=document.getElementById('sc'); if(!sc||!document.getElementById(sec)) return setTimeout(j,150); done=true; jumpSec(sec); };   /* 第 2 輪易用性測試：#go=home:map 捲到展區地圖（情境 4）、#go=home:route 捲到主題路線（情境 6）；等圖片載完版面穩定再捲，只捲一次 */
     if(document.readyState==='complete') setTimeout(j,400); else { addEventListener('load',()=>setTimeout(j,200)); setTimeout(j,2500); } return; }
   if(__GO[0]==='map'&&/^[124]F$/.test(__GO[1]||'')){ S.screen='home'; openMapHome(); S.floor=__GO[1]; S.mapSel=null; S.hist=['home']; return; }   /* 第 2 輪易用性測試情境 4：#go=map:1F 直接開地圖的一樓（返回回首頁） */
