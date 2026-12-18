@@ -74,12 +74,12 @@
       const a = st().auth, me = Store.me(), wrong = LG.err === 'bad' || LG.err === 'empty';
       return '<div class="login"><div class="login__outer"><div class="login__card">' +
         '<div class="login__brand"><span class="side__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>臺史博導覽後臺</span></div>' +
-        '<h1 class="login__title">後臺登入</h1><p class="login__desc">' + (a.session ? '目前登入的是' + esc(me.name) + '（' + esc(Store.ROLES[me.role].name) + '）。登入其他帳號會換成那個身分。 <a href="#/todo">回到待處理</a>' : '請用館方配發的帳號登入。') + '</p>' +
+        '<h1 class="login__title">後臺登入</h1><p class="login__desc">' + (a.session ? '目前登入的是' + esc(me.name) + '（' + esc(Store.ROLES[me.role].name) + '）。登入其他帳號會換成那個身分。 <a href="#/todo">回到待處理</a>' : '這是示範原型，請用示範帳號登入。') + '</p>' +
         '<form class="login__form" id="login-form" novalidate><div id="lg-msgbox">' + lgMsg() + '</div>' +
-        field('帳號', input({ id: 'lg-id', value: LG.id, error: wrong && LG.err === 'empty' && !LG.id.trim(), attrs: { autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' } }), { id: 'lg-id' }) +
+        field('示範帳號', input({ id: 'lg-id', value: LG.id, error: wrong && LG.err === 'empty' && !LG.id.trim(), attrs: { autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' } }), { id: 'lg-id' }) +
         field('密碼', UI.pwField({ id: 'lg-pw', show: LG.showPw, value: '', error: wrong, act: 'lg-show', attrs: { autocomplete: 'current-password' } }), { id: 'lg-pw' }) +
         '<button type="submit" class="btn btn--primary login__submit">登入</button></form>' +
-        '<p class="login__hint">忘記密碼請洽系統管理員重設。示範帳號：admin、manager、editor、viewer，密碼都是 ' + esc(Store.A.password) + '。</p></div>' +
+        '<p class="login__hint">示範帳號與密碼寫在交付說明裡，每個角色一組。</p></div>' +
         '<p class="login__demo"><span>示範情境：目前從' + (a.net === 'out' ? '館外' : '館內') + '網路連線</span><button type="button" class="linkbtn" data-act="lg-net">改成從' + (a.net === 'out' ? '館內' : '館外') + '連線</button></p></div></div>';
     },
     acts: {

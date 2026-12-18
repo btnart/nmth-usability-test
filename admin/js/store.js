@@ -2,7 +2,7 @@
    所有寫入都經過這裡，每個寫入動作同時寫一筆異動紀錄。 */
 (function () {
   'use strict';
-  const KEY = 'nmth-admin-state-v7';
+  const KEY = 'nmth-admin-state-v8';
   const FRONT_URL = 'https://btnart.github.io/nmth-usability-test/b/';
   const SEED_TIME = '2026-12-10T09:00:00+08:00';
   const SYNC_TIME = '2026-12-17T06:00:00+08:00';
@@ -14,8 +14,9 @@
     viewer: { name: '檢視者', desc: '全部唯讀' },
   };
   const A = window.SEED.admin;
-  /* 示範帳號：密碼只存在示範資料裡，正式系統由後端雜湊保存 */
-  const SEED_USERS = A.users.map(u => Object.assign({ pw: A.password }, u));
+  /* 示範帳號：資料裡只放密碼的雜湊，登入時把輸入的密碼算成雜湊再比對。這只是讓原型能走完輸入帳密的流程，不是安全機制；正式系統由後端驗證 */
+  const pwHash = s => {let a=0xdeadbeef^0x6e6d7468,b=0x41c6ce57^0x6e6d7468;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677);}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return (b>>>0).toString(16).padStart(8,'0')+(a>>>0).toString(16).padStart(8,'0');};
+  const SEED_USERS = A.users.map(u => Object.assign({}, u));
   const STATUS = {
     draft: { short: '待審核', label: '草稿', tag: '' },
     published: { label: '已上架', tag: 'ok' },
@@ -50,7 +51,7 @@
       uid: 'u1', seq: 1,
       users: clone(SEED_USERS),
       /* 登入：session＝目前是否登入；net＝示範情境（館內／館外連線）；fails、lock 依帳號記 */
-      auth: { session: true, net: 'in', fails: {}, lock: {} },
+      auth: { session: false, net: 'in', fails: {}, lock: {} },
       security: clone(A.security),
       members: A.members.map(m => clone(m)), loginMethods: clone(A.loginMethods), feedbackTypes: A.feedbackTypes.slice(),
       conf: { platform: clone(A.platform), ga4: clone(A.ga4), apiKeys: clone(A.apiKeys), ai: clone(A.ai), offline: clone(A.offline) },
@@ -173,10 +174,10 @@
   }
   function emit() { listeners.forEach(f => f()); }
   function commit() { const ok = persist(); emit(); return ok; }
-  function reset() { purgeOld(); Object.keys(blobs).forEach(k => { try { URL.revokeObjectURL(blobs[k]); } catch (e) {} delete blobs[k]; }); idb('readwrite', s => s.clear()); state = build(); persist(); emit(); }
+  function reset() { purgeOld(); Object.keys(blobs).forEach(k => { try { URL.revokeObjectURL(blobs[k]); } catch (e) {} delete blobs[k]; }); idb('readwrite', s => s.clear()); const on = state.auth.session, uid = state.uid; state = build(); /* 重設資料不把人登出；身分是重設後不存在的帳號才回登入頁 */ if (on && state.users.some(u => u.id === uid && u.active)) { state.auth.session = true; state.uid = uid; } persist(); emit(); }
 
   /* ---------- 上傳的檔案：存 IndexedDB（localStorage 放不下音檔與影片） ---------- */
-  const IDB = 'nmth-admin-media-v7';
+  const IDB = 'nmth-admin-media-v8';
   let dbp = null;
   const openDb = () => dbp || (dbp = new Promise((ok, no) => {
     if (!window.indexedDB) return no(new Error('no idb'));
@@ -554,7 +555,7 @@
     if (sec.netOn && a.net === 'out') { log('登入被擋', '後臺登入', 'login', key, [{ label: '原因', before: '', after: '不在可登入的網段（' + ipNow() + '）' }], who); commit(); return { err: 'net' }; }
     if (lockLeft(key)) return { err: 'locked', left: lockLeft(key) };
     if (a.lock[key]) { delete a.lock[key]; a.fails[key] = 0; }
-    if (!u || u.pw !== pw) {
+    if (!u || u.pwh !== pwHash(pw)) {
       a.fails[key] = (a.fails[key] || 0) + 1;
       log('登入失敗', '後臺登入', 'login', key, [{ label: '原因', before: '', after: (u ? '密碼不正確' : '沒有這個帳號') + '（第 ' + a.fails[key] + ' 次）' }], who);
       if (a.fails[key] >= sec.lockN) {
@@ -580,7 +581,7 @@
     return '';
   }
   function addUser(o) {
-    const u = { id: 'u' + (state.seq++), name: o.name, login: o.login, email: o.email, unit: o.unit, role: o.role, exhibits: o.role === 'editor' ? o.exhibits.slice() : [], active: true, last: '', pw: o.pw };
+    const u = { id: 'u' + (state.seq++), name: o.name, login: o.login, email: o.email, unit: o.unit, role: o.role, exhibits: o.role === 'editor' ? o.exhibits.slice() : [], active: true, last: '', pwh: pwHash(o.pw) };
     state.users.push(u);
     log('新增帳號', '帳號與權限', u.id, u.name, [{ label: '帳號', before: '', after: u.login }, { label: '角色', before: '', after: ROLES[u.role].name }].concat(u.exhibits.length ? [{ label: '負責展覽', before: '', after: exNames(u.exhibits) }] : []));
     commit(); return u;
@@ -595,7 +596,7 @@
     log('修改帳號', '帳號與權限', u.id, u.name, ch); commit(); return ch.length;
   }
   function setUserActive(id, on) { const u = state.users.find(x => x.id === id); u.active = on; log(on ? '啟用帳號' : '停用帳號', '帳號與權限', id, u.name, [{ label: '狀態', before: on ? '停用' : '啟用', after: on ? '啟用' : '停用' }]); commit(); }
-  function resetPw(id, pw) { const u = state.users.find(x => x.id === id); u.pw = pw; delete state.auth.lock[u.login]; state.auth.fails[u.login] = 0; log('重設密碼', '帳號與權限', id, u.name, [{ label: '密碼', before: '', after: '已重設' }]); commit(); }
+  function resetPw(id, pw) { const u = state.users.find(x => x.id === id); u.pwh = pwHash(pw); delete state.auth.lock[u.login]; state.auth.fails[u.login] = 0; log('重設密碼', '帳號與權限', id, u.name, [{ label: '密碼', before: '', after: '已重設' }]); commit(); }
   function unlockUser(id) { const u = state.users.find(x => x.id === id); delete state.auth.lock[u.login]; state.auth.fails[u.login] = 0; log('解除鎖定', '帳號與權限', id, u.name, [{ label: '鎖定', before: '鎖定中', after: '已解除' }]); commit(); }
   function setSecurity(next, changes) { state.security = next; log('修改設定', '帳號安全', 'security', '帳號安全', changes); commit(); }
 

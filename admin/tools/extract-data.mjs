@@ -184,14 +184,13 @@ const UI_KEYS = [['首頁', '現正展出'], ['首頁', '參觀前先聽'], ['�
 /* ---- 後臺自己的示範資料（前臺沒有的：帳號、設定、會員、使用紀錄的基準） ---- */
 const UI_FILL = { 本日活動: { en: "Today's Events" }, 全部展覽: { ja: 'すべての展示', ko: '전체 전시' }, 下次不再顯示: { en: "Don't show again" } };
 const ADMIN = {
-  /* 示範帳號：登入頁會帶出這幾個帳號；密碼都一樣 */
-  password: 'nmth2026',
+  /* 示範帳號：每個角色一組。這裡只放密碼的雜湊（算法見 store.js 的 pwHash），明碼寫在設計端的交付說明，不放進 repo 和畫面 */
   users: [
-    { id: 'u1', name: '陳怡君', login: 'admin', email: 'chen.yj@nmth.gov.tw', unit: '資訊室', role: 'admin', exhibits: [], active: true, last: '2026-12-17T08:42:00+08:00' },
-    { id: 'u2', name: '林志豪', login: 'manager', email: 'lin.ch@nmth.gov.tw', unit: '展示教育組', role: 'manager', exhibits: [], active: true, last: '2026-12-16T16:10:00+08:00' },
-    { id: 'u3', name: '王美玲', login: 'editor', email: 'wang.ml@nmth.gov.tw', unit: '研究組', role: 'editor', exhibits: ['zj'], active: true, last: '2026-12-16T11:25:00+08:00' },
-    { id: 'u4', name: '張家瑋', login: 'viewer', email: 'chang.cw@nmth.gov.tw', unit: '公共服務組', role: 'viewer', exhibits: [], active: true, last: '2026-12-12T09:05:00+08:00' },
-    { id: 'u5', name: '李宗翰', login: 'lee.th', email: 'lee.th@nmth.gov.tw', unit: '展示教育組', role: 'editor', exhibits: ['asia'], active: false, last: '2026-10-30T14:00:00+08:00' },
+    { id: 'u1', pwh: '4c289751145e3faa', name: '陳怡君', login: 'demo-admin', email: 'chen.yj@nmth.gov.tw', unit: '資訊室', role: 'admin', exhibits: [], active: true, last: '2026-12-17T08:42:00+08:00' },
+    { id: 'u2', pwh: '0f3f739d583048b1', name: '林志豪', login: 'demo-manager', email: 'lin.ch@nmth.gov.tw', unit: '展示教育組', role: 'manager', exhibits: [], active: true, last: '2026-12-16T16:10:00+08:00' },
+    { id: 'u3', pwh: '27ee8438723e0241', name: '王美玲', login: 'demo-editor', email: 'wang.ml@nmth.gov.tw', unit: '研究組', role: 'editor', exhibits: ['zj'], active: true, last: '2026-12-16T11:25:00+08:00' },
+    { id: 'u4', pwh: '3afa2c92d253f6cc', name: '張家瑋', login: 'demo-viewer', email: 'chang.cw@nmth.gov.tw', unit: '公共服務組', role: 'viewer', exhibits: [], active: true, last: '2026-12-12T09:05:00+08:00' },
+    { id: 'u5', pwh: '584a1629b44f3d82', name: '李宗翰', login: 'demo-off', email: 'lee.th@nmth.gov.tw', unit: '展示教育組', role: 'editor', exhibits: ['asia'], active: false, last: '2026-10-30T14:00:00+08:00' },
   ],
   security: { pwMin: 8, pwMix: true, pwDays: 90, lockN: 5, lockMin: 15, netOn: true,
     nets: [{ cidr: '10.20.0.0/16', note: '館內有線網路' }, { cidr: '192.168.50.0/24', note: '館內無線網路（員工）' }] },
@@ -290,7 +289,7 @@ const ADMIN = {
   ],
   /* 過去的異動紀錄（讓「依期間篩選」查得到半年內的資料）：[時間, 帳號 id, 動作, 對象類型, 對象 id, 對象名稱, 異動] */
   audit: [
-    ['2026-06-18T09:12:00+08:00', 'u1', '登入', '後臺登入', 'login', 'admin', []],
+    ['2026-06-18T09:12:00+08:00', 'u1', '登入', '後臺登入', 'login', 'demo-admin', []],
     ['2026-06-18T09:20:00+08:00', 'u1', '新增帳號', '帳號與權限', 'u2', '林志豪', [['角色', '', '內容管理者']]],
     ['2026-07-02T14:05:00+08:00', 'u2', '更新', '常見問題', 'faq', '常見問題', [['問題', '館內有東西吃嗎？', '館內有東西吃嗎？']]],
     ['2026-07-15T10:30:00+08:00', 'u1', '修改設定', '帳號安全', 'security', '帳號安全', [['連續錯誤鎖定', '10 次', '5 次']]],
@@ -305,8 +304,8 @@ const ADMIN = {
     ['2026-11-05T10:15:00+08:00', 'u2', '更新', '首頁管理', 'home', '首頁管理', [['區塊順序', '參觀前先聽 3 分鐘、現正展出、本日活動', '參觀前先聽 3 分鐘、本日活動、現正展出']]],
     ['2026-11-20T15:31:00+08:00', 'u4', '匯出', '統計', 'stats', '統計', [['期間', '', '2026/11/01 – 2026/11/19']]],
     ['2026-12-01T09:00:00+08:00', 'u1', '更新', '隱私權政策與個資聲明', 'privacy', '隱私權政策與個資聲明', [['生效日期', '2026-06-01', '2026-12-01']]],
-    ['2026-12-16T11:25:00+08:00', 'u3', '登入', '後臺登入', 'login', 'editor', []],
-    ['2026-12-17T08:42:00+08:00', 'u1', '登入', '後臺登入', 'login', 'admin', []],
+    ['2026-12-16T11:25:00+08:00', 'u3', '登入', '後臺登入', 'login', 'demo-editor', []],
+    ['2026-12-17T08:42:00+08:00', 'u1', '登入', '後臺登入', 'login', 'demo-admin', []],
   ],
 };
 
