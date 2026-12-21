@@ -215,6 +215,7 @@ button.mapbar{padding:0 16px}
 .flrail>button:nth-last-child(1):not(:nth-child(-n+4)){font-size:13px}
 .flrail>.on{background:#fff;color:var(--teal7);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .flrail>.no3{height:18px;display:grid;place-items:center;font-size:11px;color:#B5B5B5;text-decoration:line-through}   /* 2026-11-11 留言：樓層照 A 版直排在地圖左側 */   /* 2026-11-11 留言：全館地圖的設施 tab 跟首頁精簡列的 tab 同位置（標頭 72px 下方、左 20px） */
+.facchip.fxback{background:var(--ink);color:#fff;padding:0 12px 0 6px;box-shadow:none} .facchip.fxback span{max-width:11em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 2026-12-21：從展覽／路線地圖按「找展覽」換到全館地圖時，上方的「回到○○」 */
 .facchip{min-height:32px;display:inline-flex;align-items:center;gap:4px;padding:0 12px 0 9px;border-radius:16px;font-size:12px;font-weight:500;color:var(--teal7);
   background:rgba(255,255,255,.75);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(46,92,110,.35)}
 .facchip.on{background:var(--teal7);color:#fff;border-color:var(--teal7)}
@@ -2557,8 +2558,9 @@ const facHas=(k,t)=>!!k&&!!FAC_TYPES[k]&&(FAC_TYPES[k][2]||[k]).includes(t);
 function facBar(vOK,fl,site){   /* 2026-11-25 留言：全區地圖也要能找展覽——全區只放「找展覽」，設施點位只在館內樓層 */   /* 2026-12-01：導覽內頁用「地標」開的地圖面板（S.mapSheet）不放「找展覽」——人正在看某一則導覽的位置，跳去找別檔展覽不是這個面板該做的事 */ const flT=fl?`<span class="facfl" role="note" aria-label="目前樓層 ${fl}">${fl}</span><span class="facsep" aria-hidden="true"></span>`:'';
   if(S.facFind&&FAC_TYPES[S.facFind]){ const [n,d]=FAC_TYPES[S.facFind];   /* 2026-11-25 留言：找設施時只留已選的膠囊，其他收起；原本底部的「只顯示…／返回」併進膠囊，返回改成「關閉」 */
     return `<div class="facbar facon" role="group" aria-label="找展覽、出入口與設施">${flT}<span class="facchip on facsel" role="status">${MI(d,14,'#fff')}找${n}<button onclick="facClose()" aria-label="關閉找${n}，顯示全部點位">${MI(MD.close,16,'#2E5C6E')}</button></span></div>`; }   /* 2026-11-25 留言：文字改「找 XX」、關閉改成圖示，膠囊放在上方正中間 */
-  return `<div class="facbar" role="group" aria-label="找展覽、出入口與設施">${flT}${vOK?`<button class="facchip${S.pinVoice?' on':''}" aria-pressed="${!!S.pinVoice}" onclick="S.pinVoice=!S.pinVoice;S.mapSel=null;render()">${MI(MD.head,14,S.pinVoice?'#fff':'#2E5C6E')}只看語音導覽</button><span class="facsep" aria-hidden="true"></span>`:''}${FINDERS.filter(t=>(!site||FIND_SHEETS[t])&&!(S.mapSheet&&t==='ex')).map(t=>{
-    const sh=FIND_SHEETS[t]; if(sh) return `<button class="facchip" aria-haspopup="dialog" onclick="S.facFind=null;S.mapSel=null;S.sheet='${sh[2]}';render()">${MI(sh[1](),14,'#2E5C6E')}找${sh[0]}</button>`;
+  const fb=fxBackOn()?`<button class="facchip fxback" onclick="back()">${MI('M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',16,'#fff')}<span>回到${S.fxBack.name}</span></button><span class="facsep" aria-hidden="true"></span>`:'';
+  return `<div class="facbar" role="group" aria-label="找展覽、出入口與設施">${fb}${flT}${vOK?`<button class="facchip${S.pinVoice?' on':''}" aria-pressed="${!!S.pinVoice}" onclick="S.pinVoice=!S.pinVoice;S.mapSel=null;render()">${MI(MD.head,14,S.pinVoice?'#fff':'#2E5C6E')}只看語音導覽</button><span class="facsep" aria-hidden="true"></span>`:''}${FINDERS.filter(t=>(!site||FIND_SHEETS[t])&&!(S.mapSheet&&t==='ex')).map(t=>{
+    const sh=FIND_SHEETS[t]; if(sh) return `<button class="facchip" aria-haspopup="dialog" onclick="${t==='ex'?'exFindOpen()':`S.facFind=null;S.mapSel=null;S.sheet='${sh[2]}';render()`}">${MI(sh[1](),14,'#2E5C6E')}找${sh[0]}</button>`;
     if(!FAC_TYPES[t]) return ''; const [n,d]=FAC_TYPES[t], on=S.facFind===t;
     return `<button class="facchip${on?' on':''}" aria-pressed="${on}" onclick="if(S.facFind==='${t}') return facClose(); S.facFind='${t}';S.mapSel=null;S._facFit=true;render()">${MI(d,14,on?'#fff':'#2E5C6E')}找${n}</button>`; }).join('')}</div>`; }
 /* 2026-11-25 留言：地圖上方除了找設施，也能「找展覽」——列出全部展覽，點了地圖切到那一層、標出展區位置 */
@@ -2575,6 +2577,15 @@ function exFindSheet(){ const cur=S.screen==='map'?(S.exOnly||(fvOn()?S.fxPick:n
         <span class="exfth"><img src="${A(e.card||e.hero)}" alt=""></span>
         <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left"><b>${e.n}</b><small><em>${fl}</em>${room}${on?`<i>・目前標示中</i>`:''}</small></span>
         ${MI('M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z',20,'#8A8A8A')}</button></li>`; }).join('')}</ul></div>`; }
+/* 2026-12-21 留言：展覽地圖、路線地圖裡也有「找展覽」，原本選了會在子地圖裡再往下開一層，容易迷路——
+   三種地圖的「找展覽」位置與樣子不變；在展覽／路線地圖按下去，一律換到全館地圖再開清單，全館地圖上方多一顆「回到○○」，一鍵回原本那張地圖（跟返回鍵同一件事） */
+const fxBackOn=()=>!!S.fxBack&&S.fxBack.d===S.hist.length&&S.screen==='map'&&fvOn()&&!S.way&&!S.herePick;
+function exFindOpen(){ S.facFind=null; S.mapSel=null;
+  if(fvOn()||S.mapSheet){ S.sheet='exfind'; return render(); }
+  const rt=S.mapRoute&&ROUTES[S.mapRoute], name=rt?rt.n:EXHIBITIONS[S.exOnly||S.mapEx||'perm'].n.split('：')[0];
+  (S.mapStack=S.mapStack||[]).push({floor:S.floor,mapAll:S.mapAll,mapFloors:S.mapFloors,exOnly:S.exOnly,mapEx:S.mapEx,mapRoute:S.mapRoute,mapOnly:S.mapOnly,exBare:S.exBare,tour:S.tour,fx:S.fx,room4:S.room4,mv:JSON.parse(JSON.stringify(S.mv||{})),fxBack:S.fxBack||null});   /* 在全館地圖選別檔展覽會換樓層、換特展室，回來時照原樣還原 */
+  S.hist.push('map'); (S.histTop=S.histTop||[]).push(null); histPush(); S._railc=null; S._zb=null;
+  Object.assign(S,{mapRoute:null,exOnly:null,mapOnly:null,exBare:false,mapAll:false,mapFloors:true,fx:null,fxPick:null,zsMin:false,fxBack:{name,d:S.hist.length}}); S.sheet='exfind'; render(true,'push'); }
 function exFind(k){ const fl=exFl(k); S.sheet=null; S.facFind=null; S.mapSel=null;
   if(fvOn()){ if(S.floor!==fl){ S.floor=fl; S.fx=null; S.nav=null; S.navFl=null; if(S.mv) delete S.mv[fl]; } return fxPick(k); }   /* 全館／全區地圖：換到那一層、標出展區（跟點下方展覽卡一樣） */
   if(S.exOnly===k&&S.floor===fl){ S._fxFocus=true; S._fxAnim=true; return render(); }
@@ -3783,6 +3794,8 @@ const RX_JK=[
   const TU={'直':[' and walk straight','まっすぐ','직진'],'往右前方':[', bear right and walk','右斜め前へ','오른쪽 앞으로'],'往左前方':[', bear left and walk','左斜め前へ','왼쪽 앞으로'],'右轉，':[', turn right and walk','右に曲がり','우회전해'],'左轉，':[', turn left and walk','左に曲がり','좌회전해'],'向後轉，':[', turn around and walk','振り返って','뒤로 돌아']};
   for(const f in F) for(const t in TU){ en[f+t]=F[f][0]+TU[t][0]; ja[f+t]=F[f][1]+TU[t][1]; ko[f+t]=F[f][2]+' '+TU[t][2]; }
   Object.assign(T_EN,en); for(const k in en) if(k.includes('#')) T_EN_N[k]=en[k]; Object.assign(I18N.ja,ja); Object.assign(I18N.ko,ko); }
+/* 2026-12-21：全館地圖上方的「回到○○」 */
+RX_EN.unshift([/^回到(.+)$/,'Back to $1']); RX_JK.unshift([/^回到(.+)$/,'$1に戻る','$1 지도로 돌아가기']);
 /* 2026-12-21（項目 10）：跨樓層路線一次只寫一段 */
 { const G=[['電梯','the elevator','エレベーターへ','엘리베이터까지'],['大門','the main door','正面入口へ','정문까지'],['目的地','your destination','目的地へ','목적지까지']];
   G.forEach(([z,e,j,k])=>{ const RX=new RegExp('^(.*?)走約 (\\d+) 公尺到'+z+'$'); RX_EN.unshift([RX,'$1 about $2 m to '+e]); RX_JK.unshift([RX,'$1約$2m、'+j,'$1 약 $2m, '+k]); });
