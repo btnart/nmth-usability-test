@@ -1,36 +1,53 @@
 # 原型連結與版本對照
 
-## 第 2 輪測試版（交給館方的版本）
+## 目前線上版（2026-12-21 核對）
 
 | 項目 | 內容 |
 |---|---|
 | Repo | https://github.com/btnart/nmth-usability-test |
-| 對應 commit | `9fbb9db`（2026-11-25 23:00）：「展名拉線標籤固定在原位，不再因超出畫面或撞到樓層列而推移」 |
-| 原始碼 | `src/app-b.html`（編輯源）→ `tools/build-b.py` → `b/index.html`（發布版） |
-| **主連結（線上預覽）** | https://pure-jubilee-8hwd.here.now/#nmth |
-| 備用連結（GitHub Pages） | https://btnart.github.io/nmth-usability-test/b/#nmth |
+| 對應 commit | `main` 的 `5eaae55`（2026-12-18 合併後臺原型 Wave 1 與前臺對應功能） |
+| 前臺原始碼 | `src/app-b.html`（編輯源）→ `tools/build-b.py` → `b/index.html`（發布版） |
+| **前臺主連結** | https://pure-jubilee-8hwd.here.now/#nmth |
+| 前臺備用連結（GitHub Pages） | https://btnart.github.io/nmth-usability-test/b/#nmth |
+| **後臺連結** | https://tawny-glider-98j9.here.now/ |
+| 後臺備用連結（GitHub Pages） | https://btnart.github.io/nmth-usability-test/admin/ |
+| 後臺設計系統 | https://tawny-glider-98j9.here.now/design-system.html |
 | 第 2 輪測試任務頁 | https://btnart.github.io/nmth-usability-test/r2/（原始碼在 repo 的 `r2/index.html`） |
 
-2026-11-27 核對：主連結與備用連結的內容都與 `9fbb9db` 的 `b/index.html` 完全一致。
+2026-12-21 核對：前臺主連結與備用連結的 `index.html` 都與 `5eaae55` 的 `b/index.html` 完全一致；後臺兩個連結也是 `5eaae55` 的版本。
 
-**兩個連結的關係**：同一個檔案放在兩個網站。主連結（here.now）由設計端手動發布，第 2 輪測試任務頁指向它；備用連結（GitHub Pages）在變更合併到 `main` 後自動更新。兩邊更新時間不同，之後若只更新其中一邊，內容會不一致，以主連結為準。原型為純前端，沒有任何後端請求。
+**兩種連結的關係**：同一份檔案放在兩個網站。GitHub Pages 在變更合併到 `main` 後自動更新；here.now 由設計端手動發布，合併後要另外重新發布，否則會停在舊版（12/18 合併時漏了這一步，12/21 補發）。兩邊不一致時以 `main` 為準。原型為純前端，沒有任何後端請求。
 
-### 第 2 輪測試任務頁的 QR Code
+### 前臺（12/18 起的改動）
 
-任務頁（`r2/index.html`）內所有 QR Code 與「打開導覽」按鈕，目標都是上表的主連結（`pure-jubilee-8hwd.here.now`），也就是目前最新版，沒有指向舊版原型。測試情境入口以網址參數進入，例如 `#nmth&go=ex:zj`（萬相天后展覽頁）、`#nmth&go=tour:perm:3`（常設展導覽第 3 則）、`#nmth&go=pt:806`（展品 806）。
+- 展覽的評論只留星等，沒有文字評論；登入後送出直接計入平均。
+- 沒有單元的導覽照位置一則一則列出，不會消失。
+- 手語 QR 深連結：`#nmth&go=sign` 開手語導覽介紹頁，`#nmth&go=sign:12` 直接播第 12 支。
+- 其他情境入口照舊，例如 `#nmth&go=ex:zj`（萬相天后展覽頁）、`#nmth&go=tour:perm:3`（常設展導覽第 3 則）、`#nmth&go=pt:806`（展品 806）。
 
-## 後臺原型（2026-12-03）
+### 後臺
 
 | 項目 | 內容 |
 |---|---|
-| **連結** | https://tawny-glider-98j9.here.now/ |
-| 原始碼 | `admin/index.html`（單一檔案，沒有 build 步驟，直接編輯） |
-| 內容 | FigJam〈後臺功能架構（由前臺畫面反推）〉第二版的七組 29 頁＋後臺登入，一比一對照 |
+| 原始碼 | `admin/`（`index.html`、`ds.css`、`js/`，沒有 build 步驟；`js/data.js` 由 `admin/tools/extract-data.mjs` 從前臺原始碼產生） |
+| 登入 | 打開先到登入頁，要用示範帳號登入，每個角色一組。帳密不在 repo 和畫面上，寫在設計端的交付說明 |
+| 資料 | 存在瀏覽器裡，不會傳到任何伺服器；右上角選單可以「重設示範資料」 |
 | 決策紀錄 | `docs/05-設計決策/後臺原型-rationale.md`（在 nmth-web-guide，不在這個 repo） |
 
-後臺頁內右側的「前臺預覽」是真的 iframe，不是示意圖：本機開發時讀 `../b/`，發布後讀上面第 2 輪測試版的主連結，並帶 `?lang=` 跟著後臺目前編輯的語言走。**所以前臺主連結改版或失效，後臺原型的預覽也會跟著變。**
+後臺用相對路徑 `../b/` 讀前臺的圖片與前臺預覽，所以發布到 here.now 時，後臺檔案放在網站根目錄，旁邊要再放一份 `b/`。後臺 here.now 連結裡的前臺預覽讀的是它自己那份 `b/`，不是前臺主連結。
 
-各頁用網址的 `#` 直接進入，例如 `#guide`（導覽內容編輯）、`#pins`（導覽點位）、`#sign`（手語影片）、`#login`（後臺登入）。
+各頁用網址的 `#/` 直接進入，例如 `#/login`（後臺登入）、`#/reviews`（展覽評分）、`#/qr`（QR Code 與連結）。
+
+## 第 2 輪測試版（交給館方的版本，歷史紀錄）
+
+| 項目 | 內容 |
+|---|---|
+| 對應 commit | `9fbb9db`（2026-11-25 23:00）：「展名拉線標籤固定在原位，不再因超出畫面或撞到樓層列而推移」 |
+| 當時的主連結 | https://pure-jubilee-8hwd.here.now/#nmth（同一個網址，現在已是上面的新版） |
+
+2026-11-27 核對時，主連結與備用連結的內容都與 `9fbb9db` 的 `b/index.html` 完全一致。要看當時的版本，請從 repo 取出 `9fbb9db`。
+
+第 2 輪測試任務頁（`r2/index.html`）內所有 QR Code 與「打開導覽」按鈕，目標都是前臺主連結，所以現在掃到的是新版。
 
 ## 第 1 輪測試版（歷史版本）
 
