@@ -2838,7 +2838,7 @@ function wselClamp(){ wayEdge();
   const box=el=>{ const sc=el.closest('.scr')||document.getElementById('app'); return sc.getBoundingClientRect(); }, push=(el,r,L,R)=>{ let dx=0; if(r.right>R) dx=R-r.right; if(r.left+dx<L) dx=L-r.left; return dx; };
   document.querySelectorAll('#app .wsel span').forEach(sp=>{ sp.style.transform=''; const r=sp.getBoundingClientRect(); if(!r.width) return; const A=box(sp), dx=push(sp,r,A.left+8,A.right-8); if(dx) sp.style.transform=`translateX(${dx}px)`; });
   /* 2026-11-25 留言：展名拉線標籤固定在原位，不因超出畫面或撞到樓層列而推移 */
-  document.querySelectorAll('#app .mchip.wayel').forEach(el=>{ el.style.marginLeft=''; const r=el.getBoundingClientRect(); if(!r.width) return; const A=box(el), dx=push(el,r,A.left+8,A.right-8); if(dx) el.style.marginLeft=dx+'px'; }); }   /* 電梯「往／回 XF」標籤也一樣（第二輪模擬測試：1F 段的電梯標籤被切在右邊） */
+  document.querySelectorAll('#app .mchip.wayel').forEach(el=>{ el.style.marginLeft=''; const r=el.getBoundingClientRect(); if(!r.width) return; const A=box(el), sc=el.closest('.scr'), z=sc&&sc.querySelector(':scope > .mzoom'), zr=z&&z.offsetParent?z.getBoundingClientRect():null, R=zr&&r.bottom>zr.top&&r.top<zr.bottom?zr.left-8:A.right-8, dx=push(el,r,A.left+8,R); if(dx) el.style.marginLeft=dx+'px'; }); }   /* 2026-12-21 review：小螢幕時標籤跟右下的縮放鈕同高，就往左讓，不被壓住 */   /* 電梯「往／回 XF」標籤也一樣（第二輪模擬測試：1F 段的電梯標籤被切在右邊） */
 /* 第 1 輪測試修正：設施圖示彼此、或跟展品點位／A、B 標記疊在一起時，往旁邊錯開，不互相蓋住 */
 function facDeclutter(){ const root=document.querySelector('#app > .scr .mpins'); if(!root) return;
   /* 2026-11-24 留言：點位上方的提示（第一件展品／下一站…）撞到特展入口標籤時，改放到點位下方，不被入口標籤蓋住 */
@@ -3080,7 +3080,7 @@ function waySheet(){ const w=S.way, st=w.step, ph={a:'在地圖上標出你在�
     <p class="wto">前往<b>${wNm(b)}</b></p>   <!-- 2026-11-16：路線這一步不放 A／B 兩列（面板太高會蓋地圖），要改起點或目的地按「上一步」 -->
     ${sr&&sr.say?`<p class="whint" style="font-size:13px;color:var(--text)">${MI(MD.nav,14,'#2E5C6E')}<span>${sr.say}距離依地圖比例估算。</span></p>`:''}
     ${bar}${seg.length?`<ol class="wsteps" style="padding:0 24px;list-style:none">${seg.map(([ic,t],i)=>`<li class="${i?'next':'cur'}"><em aria-hidden="true">${MI(ic,14,i?'#6B7A80':'#fff')}</em><span>${t}</span></li>`).join('')}</ol>`:''}
-    <div class="wbtns"><button class="tealbtn soft pickok" onclick="wayBack()">上一步</button><button class="tealbtn pickok" onclick="${cross&&onA?`wayGo('${(FS[Math.min(FS.indexOf(S.floor)+1,FS.length-1)]||b.fl)}');render()`:toEnt&&!w.mapOnly?`wayDone();S.floor='1F';render()`:'wayDone()'}">${cross&&onA?(n=>n==='戶外'?'我到戶外了':`我到 ${n} 了`)(FN2[FS[Math.min(FS.indexOf(S.floor)+1,FS.length-1)]]||FN2[b.fl]):done}</button></div></div>`; }
+    <div class="wbtns">${cross&&ci>0?`<button class="tealbtn soft pickok" onclick="wayGo('${FS[ci-1]}');render()">上一段</button>`:`<button class="tealbtn soft pickok" onclick="wayBack()">上一步</button>`}<button class="tealbtn pickok" onclick="${cross&&onA?`wayGo('${(FS[Math.min(FS.indexOf(S.floor)+1,FS.length-1)]||b.fl)}');render()`:toEnt&&!w.mapOnly?`wayDone();S.floor='1F';render()`:'wayDone()'}">${cross&&onA?(n=>n==='戶外'?'我到戶外了':`我到 ${n} 了`)(FN2[FS[Math.min(FS.indexOf(S.floor)+1,FS.length-1)]]||FN2[b.fl]):done}</button></div></div>`; }
 function endNav(){ if(S.navFl){ S.ftPrev=['1F','2F','4F'].indexOf(S.floor); S.floor=S.navFl; S.navFl=null; } S.arrived=null; S.nav=null; S.navPending=null; S.herePick=false; S.here=null; S.mapSel=S.mapOnly||null; render(); }   /* 結束帶路就收起我的位置：人會一直移動，留著反而不準 */
 const firstOf=ex=>EXHIBITIONS[ex].items.find(id=>PINS[S.floor]&&PINS[S.floor][id]);
 /* 底部面板的取消／關閉一律放右上角，同一個位置、同一個圖示 */
@@ -3799,7 +3799,7 @@ RX_EN.unshift([/^回到(.+)$/,'Back to $1']); RX_JK.unshift([/^回到(.+)$/,'$1�
 /* 2026-12-21（項目 10）：跨樓層路線一次只寫一段 */
 { const G=[['電梯','the elevator','エレベーターへ','엘리베이터까지'],['大門','the main door','正面入口へ','정문까지'],['目的地','your destination','目的地へ','목적지까지']];
   G.forEach(([z,e,j,k])=>{ const RX=new RegExp('^(.*?)走約 (\\d+) 公尺到'+z+'$'); RX_EN.unshift([RX,'$1 about $2 m to '+e]); RX_JK.unshift([RX,'$1約$2m、'+j,'$1 약 $2m, '+k]); });
-  const N={'第 #／# 段':['Part #/#','区間 #／#','구간 #／#'],'往 #F':['to #F','#Fへ','#F로'],'回 #F':['back to #F','#Fに戻る','#F로 돌아가기'],'往 戶外':['to outdoors','屋外へ','야외로'],'回 戶外':['back outdoors','屋外に戻る','야외로 돌아가기'],'我到戶外了':["I'm outdoors",'屋外に出た','야외에 나왔어요'],'大門':['Main door','正面入口','정문'],'切到 #F 看上一段':['Switch to #F for the previous part','#Fに切り替えて前の区間を見る','#F로 전환해 이전 구간 보기'],'切到 戶外 看下一段':['Switch to outdoors for the next part','屋外に切り替えて次の区間を見る','야외로 전환해 다음 구간 보기'],'切到 戶外 看上一段':['Switch to outdoors for the previous part','屋外に切り替えて前の区間を見る','야외로 전환해 이전 구간 보기']};
+  const N={'第 #／# 段':['Part #/#','区間 #／#','구간 #／#'],'往 #F':['to #F','#Fへ','#F로'],'回 #F':['back to #F','#Fに戻る','#F로 돌아가기'],'往 戶外':['to outdoors','屋外へ','야외로'],'回 戶外':['back outdoors','屋外に戻る','야외로 돌아가기'],'我到戶外了':["I'm outdoors",'屋外に出た','야외에 나왔어요'],'大門':['Main door','正面入口','정문'],'上一段':['Previous part','前の区間','이전 구간'],'切到 #F 看上一段':['Switch to #F for the previous part','#Fに切り替えて前の区間を見る','#F로 전환해 이전 구간 보기'],'切到 戶外 看下一段':['Switch to outdoors for the next part','屋外に切り替えて次の区間を見る','야외로 전환해 다음 구간 보기'],'切到 戶外 看上一段':['Switch to outdoors for the previous part','屋外に切り替えて前の区間を見る','야외로 전환해 이전 구간 보기']};
   for(const k in N){ T_EN[k]=N[k][0]; if(k.includes('#')) T_EN_N[k]=N[k][0]; I18N.ja[k]=N[k][1]; I18N.ko[k]=N[k][2]; } }
 /* 2026-11-25：場館出口用詞、找出入口的場館出口卡片、帶我去起點預設展室入口 */
 Object.assign(EN,{"字級":"Text size"});   /* 2026-12-16（項目 4）：首頁的字級鈕 */
