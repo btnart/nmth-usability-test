@@ -5,7 +5,7 @@
 | 項目 | 內容 |
 |---|---|
 | Repo | https://github.com/btnart/nmth-usability-test |
-| 對應 commit | `main` 的 `5eaae55`（2026-12-18 合併後臺原型 Wave 1 與前臺對應功能） |
+| 對應版本 | `main`，2026-12-21 合併 PR #4、#5 之後（後臺原型 Wave 1、前臺對應功能、跨樓層路線分段、找展覽統一回全館地圖） |
 | 前臺原始碼 | `src/app-b.html`（編輯源）→ `tools/build-b.py` → `b/index.html`（發布版） |
 | **前臺主連結** | https://pure-jubilee-8hwd.here.now/#nmth |
 | 前臺備用連結（GitHub Pages） | https://btnart.github.io/nmth-usability-test/b/#nmth |
@@ -14,7 +14,7 @@
 | 後臺設計系統 | https://tawny-glider-98j9.here.now/design-system.html |
 | 第 2 輪測試任務頁 | https://btnart.github.io/nmth-usability-test/r2/（原始碼在 repo 的 `r2/index.html`） |
 
-2026-12-21 核對：前臺主連結與備用連結的 `index.html` 都與 `5eaae55` 的 `b/index.html` 完全一致；後臺兩個連結也是 `5eaae55` 的版本。
+2026-12-21 核對：前臺主連結、備用連結、後臺連結底下那份前臺，`index.html` 都與 `main` 的 `b/index.html` 完全一致；後臺兩個連結是 12/18 合併的版本（`5eaae55`），之後沒有再改。
 
 **兩種連結的關係**：同一份檔案放在兩個網站。GitHub Pages 在變更合併到 `main` 後自動更新；here.now 由設計端手動發布，合併後要另外重新發布，否則會停在舊版（12/18 合併時漏了這一步，12/21 補發）。兩邊不一致時以 `main` 為準。原型為純前端，沒有任何後端請求。
 
@@ -22,6 +22,8 @@
 
 - 展覽的評論只留星等，沒有文字評論；登入後送出直接計入平均。
 - 沒有單元的導覽照位置一則一則列出，不會消失。
+- 帶我去的跨樓層路線一次只顯示目前這一層的那一段，上方有進度列（12/21）。
+- 展覽／路線地圖的「找展覽」一律換到全館地圖再開，上方有「回到○○」（12/21）。
 - 手語 QR 深連結：`#nmth&go=sign` 開手語導覽介紹頁，`#nmth&go=sign:12` 直接播第 12 支。
 - 其他情境入口照舊，例如 `#nmth&go=ex:zj`（萬相天后展覽頁）、`#nmth&go=tour:perm:3`（常設展導覽第 3 則）、`#nmth&go=pt:806`（展品 806）。
 
