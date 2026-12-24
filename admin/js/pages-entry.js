@@ -313,7 +313,9 @@
   function labelItems(ex, all) {
     return Store.guidesOf(ex).map(g => ({ g, s: Store.cur(g), live: Store.liveSnap(g) })).filter(x => x.s.kind === 'voice' && /^\d{3}$/.test(x.s.no) && (all || x.g.status === 'published')).sort((a, b) => a.s.no.localeCompare(b.s.no));
   }
-  const capOf = x => x.s.no + '　' + Store.guideName(x.g);
+  /* 展籤上的名稱用線上版本的名稱；還沒上線過的才用草稿名稱（按「更新」前改的名稱不會印到展籤上） */
+  const labelName = x => (x.live && (x.live.name.zh || '').trim()) || Store.guideName(x.g);
+  const capOf = x => x.s.no + '　' + labelName(x);
   /* 手語影片：每支已上架的影片一張，連結用影片代碼（館方影片序號）；掃了直接播那一支 */
   const signItems = () => st().signs.filter(s => s.status === 'published' && Store.exhibitsVisible().some(e => e.id === Store.cur(s).ex)).sort((a, b) => a.order - b.order)
     .map(s => { const code = s.id.replace(/^sv/, ''), title = Store.cur(s).title || '未命名的手語影片'; return { code, title, url: link('sign:' + code), file: '手語影片_' + code + '_' + safe(title), cap: (/^\d+$/.test(code) ? code + '　' : '') + title }; });
@@ -336,8 +338,8 @@
         (hidden ? UI.check('包含未上架（' + hidden + ' 則）', Q.all, { act: 'qr-all' }) : '') +
         '<span class="toolbar__grow"></span>' + (made ? btn('整批下載 ZIP（' + items.length + ' 張）', { icon: 'download', act: 'qr-zip', busy: Q.zip, disabled: !items.length }) : '') + '</div>' +
         (!made ? '<div class="card">' + UI.empty({ icon: 'qr', title: name + '：' + items.length + ' 則' + (Q.all ? '' : '已上架的') + '語音導覽有編號', desc: '每則一張展籤 QR Code，觀眾掃了直接開始聽那一則。文字導覽與手語影片沒有編號，請用展場入口的 QR Code。', action: items.length ? btn('產生全部展籤 QR Code', { variant: 'primary', icon: 'qr', act: 'qr-make' }) : '' }) + '</div>'
-          : '<p class="small muted">' + items.length + ' 張・編號在導覽內容編輯頁修改，改了這裡跟著變。</p><div class="qrgrid mt-3">' + items.map(x => qrCard({ url: link('pt:' + x.s.no), no: x.s.no, title: Store.guideName(x.g), cap: capOf(x), file: '展籤_' + x.s.no + '_' + safe(Store.guideName(x.g)),
-            tags: (x.g.status !== 'published' ? tag(Store.STATUS[Store.statusOf(x.g)].label, Store.STATUS[Store.statusOf(x.g)].tag) : '') + (x.live && x.live.no !== x.s.no ? tag('新編號尚未上線', 'warn') : '') })).join('') + '</div>');
+          : '<p class="small muted">' + items.length + ' 張・編號在導覽內容編輯頁修改，改了這裡跟著變；名稱用線上版本，草稿裡改的名稱要「更新」後才換。</p><div class="qrgrid mt-3">' + items.map(x => qrCard({ url: link('pt:' + x.s.no), no: x.s.no, title: labelName(x), cap: capOf(x), file: '展籤_' + x.s.no + '_' + safe(labelName(x)),
+            tags: (x.g.status !== 'published' ? tag(Store.STATUS[Store.statusOf(x.g)].label, Store.STATUS[Store.statusOf(x.g)].tag) : '') + (x.live && x.live.no !== x.s.no ? tag('新編號尚未上線', 'warn') : '') + (x.live && labelName(x) !== Store.guideName(x.g) ? tag('新名稱尚未上線', 'warn') : '') })).join('') + '</div>');
     }
     if (Q.tab === 'entry') return '<p class="small muted">每檔展覽一張，貼在展場入口。觀眾掃了直接開這檔展覽的頁面。</p><div class="qrgrid mt-3">' + exs.map(e => qrCard({ url: link('ex:' + e.id), title: e.feed.name, file: '展場入口_' + safe(e.feed.name), tags: e.status !== 'published' ? tag(Store.STATUS[Store.statusOf(e)].label, Store.STATUS[Store.statusOf(e)].tag) : '' })).join('') + '</div>';
     if (Q.tab === 'signs') { const items = signItems();
@@ -353,7 +355,7 @@
   App.page('qr', {
     route: /^qr$/, nav: 'qr',
     enter() { if (libState !== 'ok') loadLibs().then(() => { if (App.ctx.id === 'qr') App.paint(true); }); },
-    preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'pt:' + labelItems(Q.ex, Q.all)[0].s.no, label: '展籤：' + Store.guideName(labelItems(Q.ex, Q.all)[0].g) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : Q.tab === 'signs' && signItems()[0] ? { go: 'sign:' + signItems()[0].code, label: '手語影片：' + signItems()[0].title } : Q.tab === 'system' ? { go: 'sign', label: '手語導覽' } : { label: '首頁' }),
+    preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'pt:' + labelItems(Q.ex, Q.all)[0].s.no, label: '展籤：' + labelName(labelItems(Q.ex, Q.all)[0]) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : Q.tab === 'signs' && signItems()[0] ? { go: 'sign:' + signItems()[0].code, label: '手語影片：' + signItems()[0].title } : Q.tab === 'system' ? { go: 'sign', label: '手語導覽' } : { label: '首頁' }),
     render() {
       const canSet = Store.can('structure') && Store.role() !== 'editor' && Store.role() !== 'viewer';
       const head = listHead('首頁與進站', 'QR Code 與連結');
@@ -385,8 +387,8 @@
           Q.zip = false; if (App.ctx.id === 'qr') App.paint(true); UI.toast('已下載 ' + list.length + ' 張手語影片 QR Code（PNG＋SVG）'); return;
         }
         const ex = Store.exhibit(Q.ex), zip = new window.JSZip(), items = labelItems(Q.ex, Q.all);
-        for (const x of items) { const f = '展籤_' + x.s.no + '_' + safe(Store.guideName(x.g)), u = link('pt:' + x.s.no); zip.file(f + '.png', await qrPng(u, 900, capOf(x))); zip.file(f + '.svg', qrSvg(u, capOf(x))); }
-        zip.file('連結清單.csv', '﻿編號,名稱,連結\n' + items.map(x => x.s.no + ',"' + Store.guideName(x.g).replace(/"/g, '""') + '",' + link('pt:' + x.s.no)).join('\n'));
+        for (const x of items) { const f = '展籤_' + x.s.no + '_' + safe(labelName(x)), u = link('pt:' + x.s.no); zip.file(f + '.png', await qrPng(u, 900, capOf(x))); zip.file(f + '.svg', qrSvg(u, capOf(x))); }
+        zip.file('連結清單.csv', '﻿編號,名稱,連結\n' + items.map(x => x.s.no + ',"' + labelName(x).replace(/"/g, '""') + '",' + link('pt:' + x.s.no)).join('\n'));
         const blob = await zip.generateAsync({ type: 'blob' }); download(blob, safe(ex.feed.name) + '_展籤QRCode.zip');
         Q.zip = false; if (App.ctx.id === 'qr') App.paint(true); UI.toast('已下載 ' + items.length + ' 張展籤 QR Code（PNG＋SVG）');
       },

@@ -161,7 +161,7 @@
       '<div class="checklist__bar" aria-hidden="true">' + c.must.map((m, i) => '<i class="' + (i < c.done ? 'is-on' : '') + '"></i>').join('') + '</div>' +
       '<ul>' + c.must.map(m => item(m, m.ok ? 'ok' : showErrors ? 'error' : 'todo')).join('') + '</ul>' +
       (c.advice.length ? '<p class="checklist__sub">提醒（不影響上架）</p><ul>' + c.advice.map(m => item(m, 'warn')).join('') + '</ul>' : '') +
-      '<p class="checklist__foot">' + (c.ready ? '必填項目都齊了，可以上架。' : '存草稿不受限制；' + (total - c.done) + ' 項補齊後才能上架。') + '</p></section>';
+      '<p class="checklist__foot">' + (c.ready ? (Store.can('publish') ? '必填項目都齊了，可以上架。' : '必填項目都齊了，存草稿後由內容管理者上架。') : '存草稿不受限制；' + (total - c.done) + ' 項補齊後才能上架。') + '</p></section>';
   }
   /* 檔案列。f：{name,size,dur}；actions：右側按鈕 HTML */
   function fileRow(o) {

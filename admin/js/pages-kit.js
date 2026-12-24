@@ -154,7 +154,7 @@
       const rec = E.rec();
       PX.openVersions({ rec, diff: o.diff, canEdit: !E.ro(), dirty: E.dirty, restore(n) {
         const nn = o.kind === 'doc' ? Store.restoreDoc(o.key, n, o.diff) : Store.restoreItem(o.coll, E.id, n, o.diff);
-        E.init(o.kind === 'doc' ? null : E.id); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，按「' + (rec.liveV ? '更新' : '上架') + '」才會上線');
+        E.init(o.kind === 'doc' ? null : E.id); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec));
       } });
     };
     E.leave = cb => PX.leaveDialog(() => E.save('draft'))(cb);

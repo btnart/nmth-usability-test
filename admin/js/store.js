@@ -9,8 +9,8 @@
 
   const ROLES = {
     admin: { name: '系統管理員', desc: '全部功能，包含帳號與權限' },
-    manager: { name: '內容管理者', desc: '全部內容，可刪除' },
-    editor: { name: '內容編輯', desc: '只能編輯負責的展覽，不能刪除' },
+    manager: { name: '內容管理者', desc: '全部內容，可上下架、可刪除' },
+    editor: { name: '內容編輯', desc: '只能編輯負責的展覽、存草稿，不能上下架、不能刪除' },
     viewer: { name: '檢視者', desc: '全部唯讀' },
   };
   const A = window.SEED.admin;
@@ -202,12 +202,13 @@
     const u = me(), all = state.exhibits.slice().sort((a, b) => a.order - b.order);
     return u.role === 'editor' ? all.filter(e => u.exhibits.includes(e.id)) : all;
   }
-  /* action：view｜edit｜publish｜delete｜structure；ex：展覽 id */
+  /* action：view｜edit｜publish｜delete｜structure；ex：展覽 id。
+     上架、更新、下架（含批次）只有內容管理者與系統管理員可以（12/22 審查）；內容編輯只能存草稿 */
   function can(action, ex) {
     const u = me();
     if (action === 'view') return u.role !== 'editor' || !ex || u.exhibits.includes(ex);
     if (u.role === 'viewer') return false;
-    if (u.role === 'editor') return action !== 'delete' && (!ex || u.exhibits.includes(ex));
+    if (u.role === 'editor') return action !== 'delete' && action !== 'publish' && (!ex || u.exhibits.includes(ex));
     return true;
   }
   const adminContact = () => (state.users.find(u => u.role === 'admin') || {}).name || '系統管理員';
@@ -224,9 +225,13 @@
   const curV = rec => rec.versions[rec.versions.length - 1].n;
   const liveSnap = rec => { const v = rec.versions.find(x => x.n === rec.liveV); return v ? v.snap : null; };
   const statusOf = rec => (rec.status === 'published' && rec.liveV !== curV(rec) ? 'changed' : rec.status);
+  /* 上架／更新的異動紀錄要和「上一個線上版本」比（不是和上一份草稿比），才記得到這次前臺實際變了什麼。
+     下架過的取下架前最後一個線上版本；從沒上線過回傳 null */
+  const lastLiveSnap = rec => { if (rec.liveV != null) return liveSnap(rec); const n = rec.lastLiveV; const v = n != null && rec.versions.find(x => x.n === n); return v ? v.snap : null; };
+  const markOff = rec => { if (rec.liveV != null) rec.lastLiveV = rec.liveV; rec.liveV = null; rec.offAt = now(); };
   function pushVersion(rec, snap, action) {
     const n = curV(rec) + 1;
-    rec.versions.push({ n, at: now(), by: me().name, action, snap: clone(snap) });
+    rec.versions.push({ n, at: now(), by: me().name, role: me().role, action, snap: clone(snap) });
     return n;
   }
 
@@ -268,7 +273,7 @@
   function saveExhibit(id, snap, mode) {
     const rec = exhibit(id);
     /* 存草稿：和上一份草稿比；上架／更新：和目前線上的內容與結構比，記下前臺實際的變化 */
-    const before = mode === 'draft' ? Object.assign(exStructure(rec), cur(rec)) : Object.assign({}, liveSnap(rec) || cur(rec), exStructure(rec));
+    const before = mode === 'draft' ? Object.assign(exStructure(rec), cur(rec)) : Object.assign({}, lastLiveSnap(rec) || cur(rec), exStructure(rec));
     const action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿';
     const n = pushVersion(rec, snap, action);
     /* 結構（單元、順序）跟著草稿走：存草稿只記在版本裡，上架／更新才套到前臺 */
@@ -276,7 +281,7 @@
     log(action, '展覽', id, rec.feed.name, diffExhibit(before, snap));
     commit(); return rec;
   }
-  function unpublishExhibit(id) { const rec = exhibit(id); rec.status = 'unpublished'; rec.liveV = null; log('下架', '展覽', id, rec.feed.name, [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
+  function unpublishExhibit(id) { const rec = exhibit(id); rec.status = 'unpublished'; markOff(rec); log('下架', '展覽', id, rec.feed.name, [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
   function restoreExhibit(id, n) {
     const rec = exhibit(id), v = rec.versions.find(x => x.n === n), before = Object.assign(exStructure(rec), cur(rec));
     const nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版');
@@ -286,7 +291,7 @@
     const c = state.candidates.find(x => x.id === cid); if (!c) return null;
     const rec = { id: 'ex' + (state.seq++), order: Math.max(-1, ...state.exhibits.map(e => e.order)) + 1, units: [], status: 'draft', liveV: null,
       feed: { name: c.name, type: c.type, date: c.date, floor: c.floor, room: c.room, intro: c.intro }, sync: { at: now(), ok: true },
-      versions: [{ n: 1, at: now(), by: me().name, action: '從官網加入', snap: { hero: null, heroAlt: '', card: null, extras: [] } }] };
+      versions: [{ n: 1, at: now(), by: me().name, role: me().role, action: '從官網加入', snap: { hero: null, heroAlt: '', card: null, extras: [] } }] };
     state.exhibits.push(rec); state.candidates = state.candidates.filter(x => x.id !== cid);
     log('新增展覽（草稿）', '展覽', rec.id, c.name, [{ label: '展覽', before: '', after: c.name }]); commit(); return rec;
   }
@@ -328,12 +333,13 @@
     const action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿';
     let rec = id && guide(id), changes;
     if (!rec) {
-      rec = { id: 'n' + (state.seq++), ex, order: Math.max(-1, ...guidesOf(ex).map(g => g.order)) + 1, role: '', status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, action: mode === 'draft' ? '建立草稿' : action, snap: clone(snap) }] };
+      rec = { id: 'n' + (state.seq++), ex, order: Math.max(-1, ...guidesOf(ex).map(g => g.order)) + 1, role: '', status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, role: me().role, action: mode === 'draft' ? '建立草稿' : action, snap: clone(snap) }] };
       state.guides.push(rec); changes = diffGuide(blankGuide(ex, snap.unit), snap, ex);
       if (mode !== 'draft') { rec.status = 'published'; rec.liveV = 1; rec.pubAt = now(); }
       log(mode === 'draft' ? '新增（草稿）' : '新增並上架', '導覽內容', rec.id, guideName(rec), changes);
     } else {
-      changes = diffGuide(cur(rec), snap, ex);
+      const base = mode === 'draft' ? cur(rec) : lastLiveSnap(rec) || blankGuide(rec.ex, snap.unit);
+      changes = diffGuide(base, snap, rec.ex);
       const n = pushVersion(rec, snap, action);
       if (mode !== 'draft') { rec.status = 'published'; rec.liveV = n; if (rec.pubAt == null) rec.pubAt = now(); }
       log(action, '導覽內容', rec.id, guideName(rec), changes);
@@ -342,13 +348,14 @@
   }
   /* 批次上下架：ids 已排除不能處理的，回傳處理了幾則 */
   function bulkGuides(ids, mode) {
-    ids.forEach(id => { const rec = guide(id), before = STATUS[statusOf(rec)].label;
-      if (mode === 'publish') { const n = pushVersion(rec, cur(rec), '批次上架'); rec.status = 'published'; rec.liveV = n; if (rec.pubAt == null) rec.pubAt = now(); }
-      else { rec.status = 'unpublished'; rec.liveV = null; }
-      log(mode === 'publish' ? '批次上架' : '批次下架', '導覽內容', id, guideName(rec), [{ label: '狀態', before, after: mode === 'publish' ? '已上架' : '已下架' }]); });
+    ids.forEach(id => { const rec = guide(id), before = STATUS[statusOf(rec)].label, base = lastLiveSnap(rec) || blankGuide(rec.ex, cur(rec).unit);
+      const ch = [{ label: '狀態', before, after: mode === 'publish' ? '已上架' : '已下架' }];
+      if (mode === 'publish') { ch.push(...diffGuide(base, cur(rec), rec.ex)); const n = pushVersion(rec, cur(rec), '批次上架'); rec.status = 'published'; rec.liveV = n; if (rec.pubAt == null) rec.pubAt = now(); }
+      else { rec.status = 'unpublished'; markOff(rec); }
+      log(mode === 'publish' ? '批次上架' : '批次下架', '導覽內容', id, guideName(rec), ch); });
     commit(); return ids.length;
   }
-  function unpublishGuide(id) { const rec = guide(id); rec.status = 'unpublished'; rec.liveV = null; log('下架', '導覽內容', id, guideName(rec), [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
+  function unpublishGuide(id) { const rec = guide(id); rec.status = 'unpublished'; markOff(rec); log('下架', '導覽內容', id, guideName(rec), [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
   function restoreGuide(id, n) {
     const rec = guide(id), v = rec.versions.find(x => x.n === n), before = cur(rec);
     const nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版');
@@ -406,18 +413,18 @@
     const action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿', T = COLL[c].type;
     let rec = id && item(c, id);
     if (!rec) {
-      rec = { id: COLL[c].prefix + 'n' + (state.seq++), order: Math.max(-1, ...state[c].map(x => x.order)) + 1, status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, action: mode === 'draft' ? '建立草稿' : action, snap: clone(snap) }] };
+      rec = { id: COLL[c].prefix + 'n' + (state.seq++), order: Math.max(-1, ...state[c].map(x => x.order)) + 1, status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, role: me().role, action: mode === 'draft' ? '建立草稿' : action, snap: clone(snap) }] };
       state[c].push(rec);
       if (mode !== 'draft') { rec.status = 'published'; rec.liveV = 1; rec.pubAt = now(); }
       log(mode === 'draft' ? '新增（草稿）' : '新增並上架', T, rec.id, itemName(c, rec), diff(blank, snap));
     } else {
-      const ch = diff(cur(rec), snap), n = pushVersion(rec, snap, action);
+      const ch = diff(mode === 'draft' ? cur(rec) : lastLiveSnap(rec) || blank || cur(rec), snap), n = pushVersion(rec, snap, action);
       if (mode !== 'draft') { rec.status = 'published'; rec.liveV = n; if (rec.pubAt == null) rec.pubAt = now(); }
       log(action, T, rec.id, itemName(c, rec), ch);
     }
     commit(); return rec;
   }
-  function unpublishItem(c, id) { const rec = item(c, id); rec.status = 'unpublished'; rec.liveV = null; log('下架', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
+  function unpublishItem(c, id) { const rec = item(c, id); rec.status = 'unpublished'; markOff(rec); log('下架', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
   function restoreItem(c, id, n, diff) { const rec = item(c, id), v = rec.versions.find(x => x.n === n), ch = diff(cur(rec), v.snap), nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版'); log('還原版本', COLL[c].type, id, itemName(c, rec), ch); commit(); return nn; }
   function deleteItem(c, id) { const rec = item(c, id); state[c] = state[c].filter(x => x.id !== id); delete state.pins[id]; log('刪除', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: STATUS[statusOf(rec)].label, after: '已刪除' }]); commit(); }
   function moveItem(c, id, dir) {
@@ -433,7 +440,7 @@
   const docLive = k => liveSnap(state.docs[k]) || cur(state.docs[k]);
   function applyLive(k) { if (k === 'floors') { const m = liveSnap(state.docs.floors).maps; Object.keys(state.maps).forEach(f => { if (m[f]) state.maps[f] = { src: m[f].src, w: m[f].w, h: m[f].h, name: m[f].name }; }); } }
   function saveDoc(k, snap, mode, diff) {
-    const rec = doc(k), action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿', ch = diff(cur(rec), snap), n = pushVersion(rec, snap, action);
+    const rec = doc(k), action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿', ch = diff(mode === 'draft' ? cur(rec) : lastLiveSnap(rec) || cur(rec), snap), n = pushVersion(rec, snap, action);
     if (mode !== 'draft') { rec.status = 'published'; rec.liveV = n; applyLive(k); }
     log(action, DOCS[k], k, DOCS[k], ch); commit(); return rec;
   }
@@ -469,6 +476,15 @@
   /* ---------- 系統設定 ---------- */
   function setSetting(k, v, label) { const b = state.settings[k]; state.settings[k] = v; log('修改設定', '系統設定', k, label, [{ label, before: b, after: v }]); commit(); }
   function syncFeed(k, label) { state[k].sync = { at: now(), ok: true }; log('重新同步官網資料', label, k, label); commit(); }
+
+  /* ---------- 內容編輯存好、還沒上線的草稿（給內容管理者與系統管理員上架或更新） ----------
+     最新一版是內容編輯存的、而且不是線上那一版；下架過的只算下架之後才存的草稿 */
+  const byEditor = v => v.role ? v.role === 'editor' : state.users.some(u => u.name === v.by && u.role === 'editor');
+  function editorPending(rec) {
+    const v = rec.versions[rec.versions.length - 1];
+    if (!byEditor(v) || rec.liveV === v.n) return false;
+    return rec.status !== 'unpublished' || !rec.offAt || v.at > rec.offAt;
+  }
 
   /* ---------- 檢核與「缺什麼」 ---------- */
   function guideIssues(rec) {
@@ -623,7 +639,7 @@
     plan.forEach(p => {
       let rec = p.id && guide(p.id);
       if (!rec) {
-        rec = { id: 'n' + (state.seq++), ex, order: Math.max(-1, ...guidesOf(ex).map(g => g.order)) + 1, role: '', status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, action: '批次匯入', snap: clone(p.snap) }] };
+        rec = { id: 'n' + (state.seq++), ex, order: Math.max(-1, ...guidesOf(ex).map(g => g.order)) + 1, role: '', status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, role: me().role, action: '批次匯入', snap: clone(p.snap) }] };
         state.guides.push(rec); added.push(guideName(rec));
       } else { pushVersion(rec, p.snap, '批次匯入'); changed.push(guideName(rec)); }
     });
@@ -659,7 +675,7 @@
     get state() { return state; },
     subscribe: f => listeners.push(f), reset, persist: commit,
     me, role, can, exhibitsVisible, adminContact,
-    cur, curV, liveSnap, statusOf, clone, srcKey, fmtDur,
+    cur, curV, liveSnap, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
     guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
