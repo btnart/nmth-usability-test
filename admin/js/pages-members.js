@@ -243,7 +243,7 @@
         body: (A.errors.length ? UI.notice({ kind: 'error', title: '有 ' + A.errors.length + ' 個錯誤，修正後再選一次檔案', list: A.errors.slice(0, 12).map(t => ({ text: t })).concat(A.errors.length > 12 ? [{ text: '還有 ' + (A.errors.length - 12) + ' 個…' }] : []) }) : '') +
           (A.warns.length ? UI.notice({ kind: 'warn', list: A.warns.map(t => ({ text: t })) }) : '') +
           '<div class="stats">' + UI.stat('新增', add.length + ' 則', '') + UI.stat('修改', upd.length + ' 則', upd.reduce((n, r) => n + r.changes.length, 0) + ' 個欄位') + UI.stat('沒有變動', same.length + ' 則', '') + '</div>' +
-          (A.errors.length ? '' : ok ? '<p>確認後會存成草稿，觀眾看到的內容不變；逐則看過再按「上架」或「更新」。</p>' : '<p>檔案裡的內容和目前一樣，沒有要匯入的東西。</p>') + (A.errors.length ? '' : table),
+          (A.errors.length ? '' : ok ? '<p>確認後會存成草稿，觀眾看到的內容不變；' + (Store.can('publish') ? '逐則看過再按「上架」或「更新」。' : '內容管理者會在待處理逐則看過再上架或更新。') + '</p>' : '<p>檔案裡的內容和目前一樣，沒有要匯入的東西。</p>') + (A.errors.length ? '' : table),
         foot: btn(ok ? '取消' : '關閉', { act: 'dlg-close' }) + (ok ? btn('匯入 ' + A.plan.length + ' 則成草稿', { variant: 'primary', act: 'ok' }) : ''),
         onAct(a, el, c) { if (a !== 'ok') return; const r = Store.importGuides(ex, A.plan, file.name); c.close(); App.paint(true); UI.toast('已匯入：新增 ' + r.add + ' 則、修改 ' + r.upd + ' 則，都是草稿'); } });
     };

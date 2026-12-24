@@ -124,8 +124,9 @@
   }
   /* 角色權限對照：和側欄、編輯頁的權限判斷一致 */
   const PERM = [
-    ['待處理', ['yes', '全部'], ['yes', '全部'], ['part', '只看負責的展覽'], ['ro', '只能查看']],
-    ['展覽與導覽內容：編輯、上下架', ['yes'], ['yes'], ['part', '只限負責的展覽'], ['ro', '只能查看']],
+    ['待處理', ['yes', '全部，含待上線的草稿'], ['yes', '全部，含待上線的草稿'], ['part', '只看負責的展覽'], ['ro', '只能查看']],
+    ['展覽與導覽內容：編輯、存草稿', ['yes'], ['yes'], ['part', '只限負責的展覽'], ['ro', '只能查看']],
+    ['上架、更新、下架（含批次上下架）', ['yes'], ['yes'], ['no', '不能'], ['no', '不能']],
     ['刪除導覽內容、手語影片、路線', ['yes'], ['yes'], ['no'], ['no']],
     ['首頁與進站、地圖與點位', ['yes'], ['yes'], ['no'], ['ro', '只能查看']],
     ['會員與回饋：查看評分、處理回饋', ['yes'], ['yes'], ['no'], ['ro', '只能查看']],
@@ -134,10 +135,10 @@
     ['統計：查看、列印、匯出彙總 CSV', ['yes'], ['yes'], ['no'], ['part', '可以查看、列印、匯出']],
     ['帳號與權限、異動紀錄', ['yes'], ['no'], ['no'], ['no']],
   ];
-  const permCell = ([k, t]) => k === 'yes' ? '<span class="perm perm--yes">' + icon('check', 'ic--sm') + esc(t || '可以') + '</span>' : k === 'no' ? '<span class="perm perm--no">' + icon('minus', 'ic--sm') + '看不到</span>' : '<span class="perm perm--part">' + icon(k === 'ro' ? 'eye' : 'alert-circle', 'ic--sm') + esc(t) + '</span>';
+  const permCell = ([k, t]) => k === 'yes' ? '<span class="perm perm--yes">' + icon('check', 'ic--sm') + esc(t || '可以') + '</span>' : k === 'no' ? '<span class="perm perm--no">' + icon('minus', 'ic--sm') + esc(t || '看不到') + '</span>' : '<span class="perm perm--part">' + icon(k === 'ro' ? 'eye' : 'alert-circle', 'ic--sm') + esc(t) + '</span>';
   function acRoles() {
     const keys = Object.keys(Store.ROLES), n = k => st().users.filter(u => u.active && u.role === k).length;
-    return '<div class="card"><div class="card__head"><h2 class="card__title">角色權限對照</h2><span class="card__meta">四種角色，內容編輯可以細到單一展覽</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table table--matrix"><caption class="sr-only">角色權限對照</caption><thead><tr><th scope="col">功能</th>' +
+    return '<div class="card"><div class="card__head"><h2 class="card__title">角色權限對照</h2><span class="card__meta">四種角色，內容編輯可以細到單一展覽；上下架只有內容管理者與系統管理員</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table table--matrix"><caption class="sr-only">角色權限對照</caption><thead><tr><th scope="col">功能</th>' +
       keys.map(k => '<th scope="col">' + esc(Store.ROLES[k].name) + '<br><span class="small muted">' + n(k) + ' 個帳號</span></th>').join('') + '</tr></thead><tbody>' +
       PERM.map(r => '<tr><th scope="row" class="table__name">' + esc(r[0]) + '</th>' + r.slice(1).map(c => '<td>' + permCell(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></div>' +
       '<div class="card__foot">要改某個人能做的事，到「帳號」分頁換角色或負責的展覽。</div></div>';

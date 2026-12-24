@@ -16,8 +16,18 @@
   const T = { open: {} };
   const href = (path, q) => '#/' + path + (q ? '?' + new URLSearchParams(q).toString() : '');
   function todoData() {
-    const exs = Store.exhibitsVisible(), guides = exs.flatMap(e => Store.guidesOf(e.id)), out = { tr: [], audio: [], alt: [], pin: [], feedback: [] };
+    const exs = Store.exhibitsVisible(), guides = exs.flatMap(e => Store.guidesOf(e.id)), out = { pend: [], tr: [], audio: [], alt: [], pin: [], feedback: [] };
     const exName = id => Store.exhibit(id).feed.name;
+    /* 待上線：內容編輯存好、還沒上線的草稿。只有能上架的身分看得到，點了直接到那一則按「上架」或「更新」 */
+    if (Store.can('publish')) {
+      const pend = (rec, name, sub, kind, to) => { if (!Store.editorPending(rec)) return; const v = rec.versions[rec.versions.length - 1], live = rec.status === 'published';
+        out.pend.push({ name, sub: sub + '・' + v.by + ' ' + UI.fmtShort(v.at) + ' 存', kind, tags: tag(live ? '有修改未上線・待更新' : '草稿・待上架', live ? 'warn' : '', null), to, at: v.at }); };
+      exs.forEach(e => pend(e, e.feed.name, '展覽', '展覽', href('exhibits/' + e.id)));
+      guides.forEach(g => { const s = Store.cur(g); pend(g, Store.guideName(g), exName(g.ex) + (s.no ? '・' + s.no : ''), '導覽內容', href('guides/' + g.id)); });
+      Store.itemsOf('signs').filter(r => exVisible(Store.cur(r).ex)).forEach(r => pend(r, Store.itemName('signs', r), '手語影片', '手語影片', href('signs/' + r.id)));
+      Store.itemsOf('routes').forEach(r => pend(r, Store.itemName('routes', r), '主題路線', '主題路線', href('routes/' + r.id)));
+      out.pend.sort((a, b) => (a.at < b.at ? 1 : -1));
+    }
     guides.forEach(g => {
       const s = Store.cur(g), name = Store.guideName(g), sub = exName(g.ex) + (s.no ? '・' + s.no : '');
       const miss = Store.FOREIGN.map(l => [l, Store.trState(s, l)]).filter(([, t]) => t !== 'reviewed');
@@ -47,22 +57,22 @@
     if (App.canSee('feedback')) st().feedback.filter(f => !f.read).forEach(f => out.feedback.push({ name: f.text, sub: f.type + '・' + UI.fmtShort(f.at), kind: f.type, tags: tag('未讀', 'brand'), to: href('feedback', { id: f.id }) }));
     return out;
   }
-  const TODO = [['tr', '缺翻譯', 'sparkles', '外文還沒建立或還沒審核'], ['audio', '缺音檔', 'audio', '語音導覽沒有中文音檔'], ['alt', '缺替代文字', 'image', '圖片沒有替代文字，報讀軟體讀不出來'], ['pin', '位置待確認', 'pin', '觀眾在地圖上找不到'], ['feedback', '未讀回饋', 'inbox', '觀眾送出的意見回饋']];
+  const TODO = [['pend', '待上線', 'upload', '內容編輯存好的草稿，看過後按「上架」或「更新」'], ['tr', '缺翻譯', 'sparkles', '外文還沒建立或還沒審核'], ['audio', '缺音檔', 'audio', '語音導覽沒有中文音檔'], ['alt', '缺替代文字', 'image', '圖片沒有替代文字，報讀軟體讀不出來'], ['pin', '位置待確認', 'pin', '觀眾在地圖上找不到'], ['feedback', '未讀回饋', 'inbox', '觀眾送出的意見回饋']];
   /* 欄名：回饋放的是類型與狀態，不沿用「要補的」 */
-  const TODO_COLS = { feedback: ['回饋', '類型', '狀態'] };
+  const TODO_COLS = { feedback: ['回饋', '類型', '狀態'], pend: ['項目', '類型', '狀態'] };
   App.page('todo', {
     route: /^todo$/, nav: 'todo',
     render() {
-      const D = todoData(), keys = TODO.filter(([k]) => k !== 'feedback' || App.canSee('feedback'));
+      const D = todoData(), keys = TODO.filter(([k]) => (k !== 'feedback' || App.canSee('feedback')) && (k !== 'pend' || Store.can('publish')));
       const total = keys.reduce((n, [k]) => n + D[k].length, 0), LIMIT = 8;
       const tiles = '<div class="tiles">' + keys.map(([k, label]) => '<button type="button" class="tile' + (D[k].length ? '' : ' tile--done') + '" data-act="todo-jump" data-k="' + k + '"><span class="tile__n">' + D[k].length + '</span><span>' + esc(label) + '</span></button>').join('') + '</div>';
       const sec = ([k, label, ic, desc]) => {
         const list = D[k], open = T.open[k], shown = open ? list : list.slice(0, LIMIT), cols = TODO_COLS[k] || ['項目', '類型', '要補的'];
         return '<section class="card" id="todo-' + k + '" tabindex="-1"><div class="card__head"><h2 class="card__title">' + esc(label) + '</h2><span class="card__meta">' + (list.length ? list.length + ' 筆・' + esc(desc) : '都處理好了') + '</span></div>' +
           (list.length ? '<div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">' + esc(label) + '</caption><thead><tr><th scope="col" class="table__grow">' + cols[0] + '</th><th scope="col">' + cols[1] + '</th><th scope="col">' + cols[2] + '</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' +
-            shown.map(r => '<tr><td><a class="table__name" href="' + r.to + '">' + esc(r.name.length > 48 ? r.name.slice(0, 48) + '…' : r.name) + '</a><p class="table__sub">' + esc(r.sub) + '</p></td><td class="nowrap">' + esc(r.kind) + '</td><td><div class="tags">' + r.tags + '</div></td><td class="table__act"><a class="btn btn--ghost btn--sm" href="' + r.to + '" aria-label="前往處理 ' + esc(r.name.slice(0, 30)) + '">前往處理</a></td></tr>').join('') +
+            shown.map(r => '<tr><td><a class="table__name" href="' + r.to + '">' + esc(r.name.length > 48 ? r.name.slice(0, 48) + '…' : r.name) + '</a><p class="table__sub">' + esc(r.sub) + '</p></td><td class="nowrap">' + esc(r.kind) + '</td><td><div class="tags">' + r.tags + '</div></td><td class="table__act"><a class="btn btn--ghost btn--sm" href="' + r.to + '" aria-label="' + (k === 'pend' ? '前往上線 ' : '前往處理 ') + esc(r.name.slice(0, 30)) + '">' + (k === 'pend' ? '前往上線' : '前往處理') + '</a></td></tr>').join('') +
             '</tbody></table></div></div>' + (list.length > LIMIT ? '<div class="card__foot">' + btn(open ? '只顯示前 ' + LIMIT + ' 筆' : '顯示全部 ' + list.length + ' 筆', { variant: 'ghost', sm: true, act: 'todo-more', data: { k } }) + '</div>' : '')
-            : '<div class="card__body">' + UI.empty({ sm: true, icon: 'check-circle', title: '沒有需要處理的' + label.replace(/^缺|^未讀|^待審/, '') }) + '</div>') + '</section>';
+            : '<div class="card__body">' + UI.empty({ sm: true, icon: 'check-circle', title: k === 'pend' ? '沒有等著上線的草稿' : '沒有需要處理的' + label.replace(/^缺|^未讀|^待審/, '') }) + '</div>') + '</section>';
       };
       return '<div class="page"><div class="pagehead"><div class="pagehead__main"><h1>待處理</h1><p class="pagehead__desc">' + (total ? '還有 ' + total + ' 筆要處理，點一筆直接到要補的地方。' : '目前沒有待處理的項目。') + '</p></div></div>' + tiles + keys.map(sec).join('') + '</div>';
     },
@@ -324,7 +334,7 @@
       (ro ? '' : btn('新增站點', { sm: true, icon: 'plus', act: 'stop-add' })) + '</div>' +
       (err['r-stops'] ? '<div class="card__body">' + UI.notice({ kind: 'error', text: err['r-stops'] }) + '</div>' : '') +
       '<div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">站點與站序</caption><thead><tr><th scope="col">站序</th><th scope="col" class="table__grow table__grow--min">站點與對應導覽</th><th scope="col">停留（分）</th><th scope="col">地圖位置</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead>' +
-      '<tbody data-drag="route-stops">' + stopRows() + '</tbody></table></div></div>' + (ro ? '' : '<div class="card__foot">拖曳左邊的把手或用上下箭頭調整站序；點站名修改站點。站點的修改跟著這條路線存草稿，按「上架」或「更新」才上線。</div>') + '</section>';
+      '<tbody data-drag="route-stops">' + stopRows() + '</tbody></table></div></div>' + (ro ? '' : '<div class="card__foot">拖曳左邊的把手或用上下箭頭調整站序；點站名修改站點。站點的修改跟著這條路線存草稿，' + (Store.can('publish') ? '按「上架」或「更新」才上線。' : '內容管理者上架或更新後才上線。') + '</div>') + '</section>';
     return text + card + stops;
   }
   KIT.onDrag('route-stops', (from, to) => {
@@ -392,7 +402,7 @@
       'r-ai'() { const me = RT.d; KIT.mlAi(RT.d, RT.lang, R_FIELDS, b => { if (RT.d !== me) return; RT.busy = b; if (App.ctx.id === 'route') { App.paint(true); RT.live(); } }, () => { if (RT.d === me && App.ctx.id === 'route') { App.paint(true); RT.live(); } }); },
       'r-review'() { ML.review(RT.d, RT.lang); App.paint(true); RT.live(); UI.toast(langName(RT.lang) + ' 已標為已審核，存檔後生效'); },
       'stop-add'() { stopAdd(); },
-      'stop-edit'(el) { stopDialog(el.dataset.id, rec => { App.paint(true); RT.live(); UI.toast('站點「' + rec.name + '」已改好，存草稿後保留；按「' + (RT.rec() && RT.rec().status === 'published' ? '更新' : '上架') + '」才會上線'); }); },
+      'stop-edit'(el) { stopDialog(el.dataset.id, rec => { App.paint(true); RT.live(); UI.toast('站點「' + rec.name + '」已改好，存草稿後保留；' + PX.goLive(RT.rec() && RT.rec().status === 'published' ? { liveV: 1 } : null)); }); },
       async publish() {
         const shared = Object.keys(RT.d.stopData || {}).filter(id => Store.stop(id)).map(id => [stopName(id), Store.routesOfStop(id).filter(r => r.id !== RT.id).map(r => Store.cur(r).name.zh)]).filter(x => x[1].length);
         if (shared.length && RT.checks().ready) {
