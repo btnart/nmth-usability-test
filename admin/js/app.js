@@ -17,14 +17,16 @@
     { group: '系統管理', icon: 'shield', items: [['accounts', '帳號與權限'], ['audit', '異動紀錄'], ['stats', '統計']] },
   ];
   const LOGIN = ['login', '後臺登入'];
-  /* 各身分看不到的頁面（其餘都看得到；檢視者看得到但全部唯讀） */
+  /* 各身分看不到的頁面（其餘都看得到）。檢視者只有統計、使用量、評分、回饋、會員，而且都是唯讀 */
   const HIDDEN = {
     admin: [],
     manager: ['i18n', 'offline', 'privacy', 'api', 'accounts', 'audit'],
     editor: ['home', 'hours', 'pre', 'events', 'faq', 'qr', 'maps', 'places', 'paths', 'site', 'members', 'reviews', 'feedback', 'i18n', 'offline', 'privacy', 'api', 'ai', 'usage', 'accounts', 'audit', 'stats'],
-    viewer: ['i18n', 'offline', 'privacy', 'api', 'accounts', 'audit'],
+    viewer: ['todo', 'home', 'hours', 'pre', 'events', 'faq', 'qr', 'exhibits', 'signs', 'routes', 'maps', 'pins', 'places', 'paths', 'site', 'i18n', 'offline', 'privacy', 'api', 'ai', 'accounts', 'audit'],
   };
   const canSee = id => id === 'login' || !HIDDEN[Store.role()].includes(id);
+  /* 登入後的第一頁：看不到待處理的身分先到統計 */
+  const home = () => (canSee('todo') ? 'todo' : 'stats');
   const navLabel = id => { if (id === 'todo') return '待處理'; if (id === 'login') return LOGIN[1]; for (const g of NAV) for (const it of g.items || []) if (it[0] === id) return it[1]; return ''; };
   const navGroup = id => (NAV.find(g => (g.items || []).some(it => it[0] === id)) || {}).group || '';
 
@@ -34,7 +36,7 @@
 
   function page(id, def) { pages[id] = def; if (def.route) routes.push({ re: def.route, id }); }
   function parse(hash) {
-    const [path, qs] = (hash.replace(/^#\/?/, '') || 'todo').split('?');
+    const [path, qs] = (hash.replace(/^#\/?/, '') || home()).split('?');
     const query = {}; new URLSearchParams(qs || '').forEach((v, k) => { query[k] = v; });
     for (const r of routes) { const m = path.match(r.re); if (m) return { id: r.id, params: m.slice(1).map(decodeURIComponent), query, path }; }
     return { id: path, params: [], query, path };
@@ -55,7 +57,7 @@
       rail += '<button type="button" class="nav__railbtn' + (on ? ' is-on' : '') + '" data-act="nav-rail" data-g="' + esc(g.group) + '" aria-label="' + esc(g.group) + '" title="' + esc(g.group) + '">' + icon(g.icon) + '</button>';
     });
     /* 最底：後臺登入（登入頁，網址可以分享給新同事） */
-    return '<a class="side__brand" href="#/todo"><span class="side__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>臺史博導覽後臺</span></a>' +
+    return '<a class="side__brand" href="#/' + home() + '"><span class="side__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>臺史博導覽後臺</span></a>' +
       '<nav class="side__scroll" aria-label="主選單">' + html + '<div class="nav__rail">' + rail + '</div></nav>' +
       '<div class="side__foot"><a class="nav__item" href="#/login" title="' + esc(LOGIN[1]) + '">' + icon('login') + '<span>' + esc(LOGIN[1]) + '</span></a></div>';
   }
@@ -83,11 +85,12 @@
   }
 
   /* ---------- 頁面 ---------- */
+  const homeBtn = () => '<a class="btn" href="#/' + home() + '">回到' + navLabel(home()) + '</a>';
   const noAccess = what => '<div class="page page--narrow"><div class="card">' + UI.empty({ kind: 'lock', icon: 'lock', title: '你沒有權限開啟' + (what || '這一頁'),
-    desc: '目前的身分是「' + Store.ROLES[Store.role()].name + '」。需要使用這一頁，請洽系統管理員 ' + Store.adminContact() + ' 開通。', action: '<a class="btn" href="#/todo">回到待處理</a>' }) + '</div></div>';
+    desc: '目前的身分是「' + Store.ROLES[Store.role()].name + '」。需要使用這一頁，請洽系統管理員 ' + Store.adminContact() + ' 開通。', action: homeBtn() }) + '</div></div>';
   const comingSoon = id => '<div class="page"><div class="pagehead"><div class="pagehead__main">' + UI.crumb([{ label: navGroup(id) || SITE }, { label: navLabel(id) }].filter(c => c.label)) + '<h1>' + esc(navLabel(id)) + '</h1></div></div>' +
-    '<div class="card">' + UI.empty({ icon: 'layers', title: '這一頁即將開放', desc: '可以先從展覽列表開始編輯導覽內容。', action: '<a class="btn" href="#/exhibits">前往展覽列表</a>' }) + '</div></div>';
-  const notFound = () => '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這一頁', desc: '網址可能打錯了，或這筆資料已經被刪除。', action: '<a class="btn" href="#/exhibits">前往展覽列表</a>' }) + '</div></div>';
+    '<div class="card">' + UI.empty({ icon: 'layers', title: '這一頁即將開放', desc: '可以先從展覽列表開始編輯導覽內容。', action: canSee('exhibits') ? '<a class="btn" href="#/exhibits">前往展覽列表</a>' : homeBtn() }) + '</div></div>';
+  const notFound = () => '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這一頁', desc: '網址可能打錯了，或這筆資料已經被刪除。', action: canSee('exhibits') ? '<a class="btn" href="#/exhibits">前往展覽列表</a>' : homeBtn() }) + '</div></div>';
 
   function viewHTML() {
     const p = pages[ctx.id], navId = (p && p.nav) || ctx.id;
@@ -166,12 +169,12 @@
         '<p class="small muted">這是觀眾現在看到的版本，還沒上架的修改不會出現。</p></div>' });
   }
 
-  /* ---------- 教學短片：頂列入口，抽屜列出全部，和目前這一頁有關的排最前面 ---------- */
+  /* ---------- 教學短片：頂列入口，抽屜列出這個身分用得到的，和目前這一頁有關的排最前面 ---------- */
   let tutCtl = null;
   function closeTutorials() { if (tutCtl) { tutCtl.close(); tutCtl = null; } }
   function openTutorials() {
     const navId = (pages[ctx.id] && pages[ctx.id].nav) || ctx.id, here = t => t.pages.includes(ctx.id) || t.pages.includes(navId);
-    const list = Store.A.tutorials.slice().sort((a, b) => here(b) - here(a));
+    const list = Store.A.tutorials.filter(t => t.pages.some(id => canSee((pages[id] && pages[id].nav) || id))).sort((a, b) => here(b) - here(a));
     const item = t => '<details class="howto"' + (here(t) ? ' open' : '') + '><summary class="howto__head">' + icon('video') + '<span class="howto__title">' + esc(t.title) + '</span>' + (here(t) ? UI.tag('這一頁', 'brand', null) : '') + '<span class="howto__dur">' + UI.fmtDur(t.dur) + '</span></summary>' +
       '<div class="howto__body"><p class="small muted">文字版步驟</p><ol class="steps">' + t.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div></details>';
     const n = list.filter(here).length;
@@ -190,7 +193,7 @@
       const ok = await UI.confirm({ title: '重設示範資料？', body: '<p>所有修改、上傳的檔案、版本與異動紀錄都會清掉，回到一開始的狀態。</p>', ok: '重設', danger: true });
       if (!ok) return;
       Store.reset(); bypass = true;
-      if (location.hash === '#/todo') onRoute(); else location.hash = '#/todo';
+      if (location.hash === '#/' + home()) onRoute(); else location.hash = '#/' + home();
       UI.toast('示範資料已重設');
     },
     preview() { openPreview(); },
@@ -238,8 +241,8 @@
     e.preventDefault(); e.returnValue = '';
   });
 
-  window.App = { page, go, paint, patch, focusField, canSee, noAccess, navLabel, SITE, shell: () => paintShell(),
-    start() { if (!location.hash) history.replaceState(null, '', '#/todo'); onRoute(); },
+  window.App = { page, go, paint, patch, focusField, canSee, home, noAccess, navLabel, SITE, shell: () => paintShell(),
+    start() { if (!location.hash) history.replaceState(null, '', '#/' + home()); onRoute(); },
     get ctx() { return ctx; },
     setDenied(v) { denied = v; } };
 })();

@@ -329,7 +329,7 @@
       (ro ? '' : btn('新增站點', { sm: true, icon: 'plus', act: 'stop-add' })) + '</div>' +
       (err['r-stops'] ? '<div class="card__body">' + UI.notice({ kind: 'error', text: err['r-stops'] }) + '</div>' : '') +
       '<div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">站點與站序</caption><thead><tr><th scope="col">站序</th><th scope="col" class="table__grow table__grow--min">站點與對應導覽</th><th scope="col">停留（分）</th><th scope="col">地圖位置</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead>' +
-      '<tbody data-drag="route-stops">' + stopRows() + '</tbody></table></div></div>' + (ro ? '' : '<div class="card__foot">拖曳左邊的把手或用上下箭頭調整站序；點站名修改站點。站點的修改跟著這條路線存草稿，' + (Store.can('publish') ? '按「上架」或「更新」才上線。' : '內容管理者上架或更新後才上線。') + '</div>') + '</section>';
+      '<tbody data-drag="route-stops">' + stopRows() + '</tbody></table></div></div>' + (ro ? '' : '<div class="card__foot">拖曳左邊的把手或用上下箭頭調整站序；點站名修改站點。站點的修改跟著這條路線存草稿，' + PX.goLive(RT.rec() && RT.rec().status === 'published' ? { liveV: 1 } : null, RT.canGo()) + '。' + '</div>') + '</section>';
     return text + card + stops;
   }
   KIT.onDrag('route-stops', (from, to) => {
@@ -397,7 +397,7 @@
       'r-ai'() { const me = RT.d; KIT.mlAi(RT.d, RT.lang, R_FIELDS, b => { if (RT.d !== me) return; RT.busy = b; if (App.ctx.id === 'route') { App.paint(true); RT.live(); } }, () => { if (RT.d === me && App.ctx.id === 'route') { App.paint(true); RT.live(); } }); },
       'r-review'() { ML.review(RT.d, RT.lang); App.paint(true); RT.live(); UI.toast(langName(RT.lang) + ' 已標為已審核，存檔後生效'); },
       'stop-add'() { stopAdd(); },
-      'stop-edit'(el) { stopDialog(el.dataset.id, rec => { App.paint(true); RT.live(); UI.toast('站點「' + rec.name + '」已改好，存草稿後保留；' + PX.goLive(RT.rec() && RT.rec().status === 'published' ? { liveV: 1 } : null)); }); },
+      'stop-edit'(el) { stopDialog(el.dataset.id, rec => { App.paint(true); RT.live(); UI.toast('站點「' + rec.name + '」已改好，存草稿後保留；' + PX.goLive(RT.rec() && RT.rec().status === 'published' ? { liveV: 1 } : null, RT.canGo())); }); },
       async publish() {
         const shared = Object.keys(RT.d.stopData || {}).filter(id => Store.stop(id)).map(id => [stopName(id), Store.routesOfStop(id).filter(r => r.id !== RT.id).map(r => Store.cur(r).name.zh)]).filter(x => x[1].length);
         if (shared.length && RT.checks().ready) {
@@ -463,7 +463,7 @@
     const pins = items.filter(x => x.floor === PV.floor && x.p && !(can && x.id === PV.sel) && PV.kinds[x.kind] && (!PV.tbd || x.tbd)).map(x => ({ id: x.id, x: x.p.x, y: x.p.y, kind: x.kind, tbd: x.tbd, label: KIND[x.kind] + '：' + x.name }));
     return UI.mapView(st().maps[PV.floor], pins, { sel: PV.sel, act: 'pv-sel', edit: can ? { name: sel.name, at: pos && pos.floor === PV.floor ? pos : null } : null });
   }
-  const pvLive = it => (Store.can('publish', it.ex) ? '到編輯頁' : '') + PX.goLive(it.rec);
+  const pvLive = it => { const can = Store.canGo(it.rec, it.ex); return (can ? '到編輯頁' : '') + PX.goLive(it.rec, can); };
   function pinsDetail(sel) {
     if (!sel) return '';
     const can = pvCan(sel), p = pvPos(sel), m = st().maps[PV.floor], here = p && p.floor === PV.floor;

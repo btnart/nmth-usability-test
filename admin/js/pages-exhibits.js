@@ -15,7 +15,7 @@
   /* =====================================================================
      共用：編輯頁頁首、版本紀錄、比對
      ===================================================================== */
-  /* o：crumbs、title、rec（新增時為 null）、dirty、extraTags、canEdit、canPublish */
+  /* o：crumbs、title、rec（新增時為 null）、dirty、extraTags、canEdit、canGo（能自己上架或更新）、canOff（能下架） */
   function editHead(o) {
     const rec = o.rec, status = rec ? Store.statusOf(rec) : 'draft', live = rec && rec.status === 'published';
     const v = rec && rec.versions[rec.versions.length - 1];
@@ -25,16 +25,16 @@
     return '<div class="pagehead__main">' + UI.crumb(o.crumbs) +
       '<div class="pagehead__title"><h1>' + esc(o.title) + '</h1>' + (rec ? statusTag(rec) : tag('尚未儲存', 'outline')) + (o.extraTags || '') + '</div>' +
       '<p class="pagehead__desc">' + (v ? (o.desc ? esc(o.desc) + '・' : '') + '第 ' + v.n + ' 版・' + UI.fmtShort(v.at) + ' ' + esc(v.by) + ' ' + esc(v.action) : (o.blankDesc || '填好名稱就可以先存草稿，其他欄位之後再補。')) + '</p>' +
-      (o.canEdit && !o.canPublish ? '<p class="small muted mt-2">' + icon('info', 'ic--sm') + ' 你可以存草稿；' + (live ? '更新' : '上架') + '由內容管理者在「待處理」看過後處理。</p>' : '') + '</div>' +
+      (o.canEdit && !o.canGo ? '<p class="small muted mt-2">' + icon('info', 'ic--sm') + ' 你可以存草稿；' + (live ? '更新' : '上架') + '由內容管理者在「待處理」看過後處理。</p>' : '') + '</div>' +
       '<div class="pagehead__actions">' + state +
       (rec ? btn('版本紀錄', { variant: 'ghost', icon: 'history', act: 'versions' }) : '') +
       (o.canEdit ? '<span class="divider-v" aria-hidden="true"></span>' +
-        (live && o.canPublish && !o.noUnpublish ? btn('下架', { act: 'unpublish' }) : '') +
+        (live && o.canOff && !o.noUnpublish ? btn('下架', { act: 'unpublish' }) : '') +
         btn('存草稿', { act: 'save-draft', disabled: !o.dirty }) +
-        (o.canPublish ? btn(live ? '更新' : '上架', { variant: 'primary', act: 'publish', disabled: clean }) : '') : '') + '</div>';
+        (o.canGo ? btn(live ? '更新' : '上架', { variant: 'primary', act: 'publish', disabled: clean }) : '') : '') + '</div>';
   }
-  /* 草稿存好後怎麼上線：能上架的人自己按；內容編輯交給內容管理者 */
-  const goLive = rec => (Store.can('publish') ? '按「' + (rec && rec.liveV ? '更新' : '上架') + '」才會上線' : '內容管理者' + (rec && rec.liveV ? '更新' : '上架') + '後才會上線');
+  /* 草稿存好後怎麼上線：can＝這一筆能自己上架或更新；不能的話交給內容管理者 */
+  const goLive = (rec, can) => (can ? '按「' + (rec && rec.liveV ? '更新' : '上架') + '」才會上線' : '內容管理者' + (rec && rec.liveV ? '更新' : '上架') + '後才會上線');
   const readonlyNote = ex => (Store.can('edit', ex) ? '' : UI.notice({ text: '目前的身分是「' + Store.ROLES[Store.role()].name + '」，只能查看。需要編輯請洽系統管理員 ' + Store.adminContact() + '。' }));
 
   /* 句子層級的文字比對：回傳 [before HTML, after HTML] */
@@ -58,7 +58,7 @@
         : UI.empty({ sm: true, icon: 'check-circle', title: '兩個版本的內容相同' }),
       foot: btn('關閉', { act: 'dlg-close' }) });
   }
-  /* o：rec、diff(a,b)、canEdit、dirty()、restore(n) */
+  /* o：rec、diff(a,b)、canEdit、canGo、dirty()、restore(n) */
   function openVersions(o) {
     const rec = o.rec, last = Store.curV(rec);
     const body = '<div class="verlist">' + rec.versions.slice().reverse().map(v =>
@@ -72,7 +72,7 @@
         if (a === 'v-compare') openCompare(rec, n, o.diff);
         if (a === 'v-restore') {
           const ok = await UI.confirm({ title: '把第 ' + n + ' 版還原成新草稿？', ok: '還原成新草稿',
-            body: '<p>第 ' + n + ' 版的內容會另存成第 ' + (last + 1) + ' 版草稿，不會直接上線。' + (rec.liveV ? '觀眾看到的仍是第 ' + rec.liveV + ' 版，' + (Store.can('publish') ? '要按「更新」才會換過去。' : '內容管理者更新後才會換過去。') : '') + '</p>' + (o.dirty() ? '<p>目前還沒儲存的修改會被蓋掉。</p>' : '') + (o.note ? o.note(n) : '') });
+            body: '<p>第 ' + n + ' 版的內容會另存成第 ' + (last + 1) + ' 版草稿，不會直接上線。' + (rec.liveV ? '觀眾看到的仍是第 ' + rec.liveV + ' 版，' + (o.canGo ? '要按「更新」才會換過去。' : '內容管理者更新後才會換過去。') : '') + '</p>' + (o.dirty() ? '<p>目前還沒儲存的修改會被蓋掉。</p>' : '') + (o.note ? o.note(n) : '') });
           if (!ok) return;
           c.close(); o.restore(n);
         }
@@ -173,7 +173,7 @@
   const xOrd = g => (X.d.order[g.id] != null ? X.d.order[g.id] : g.order);
   const xHasNone = () => Store.guidesOf(X.id).some(g => xKey(g) === '');
   const xLoose = () => Math.max(0, Math.min(X.d.units.length, X.d.loose || 0));
-  const xHead = () => { const rec = Store.exhibit(X.id); return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: rec.feed.name }], title: rec.feed.name, rec, dirty: xDirty(), canEdit: Store.can('edit', X.id), canPublish: Store.can('publish', X.id) }); };
+  const xHead = () => { const rec = Store.exhibit(X.id); return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: rec.feed.name }], title: rec.feed.name, rec, dirty: xDirty(), canEdit: Store.can('edit', X.id), canGo: Store.canGo(rec, X.id), canOff: Store.can('publish', X.id) }); };
   const xMissing = () => [!X.d.hero && { text: '主圖：上傳一張圖片', field: 'x-hero' }, !(X.d.heroAlt || '').trim() && { text: '主圖替代文字：描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼', field: 'x-alt' }].filter(Boolean);
 
   function xStructure(rec) {
@@ -306,8 +306,8 @@
         const ok = await UI.confirm({ title: '下架「' + rec.feed.name + '」？', ok: '下架', danger: true, body: '<p>下架後，觀眾在首頁和展覽列表就看不到這檔展覽。</p><p>圖片、導覽內容、翻譯與版本都會保留，之後可以再上架。</p>' });
         if (!ok) return; Store.unpublishExhibit(X.id); App.paint(true); UI.toast('已下架，資料都保留著');
       },
-      versions() { const rec = Store.exhibit(X.id); openVersions({ rec, diff: Store.diffExhibit, canEdit: Store.can('edit', X.id), dirty: xDirty,
-        note: n => { const v = rec.versions.find(x => x.n === n); const mv = Store.guidesOf(X.id).filter(g => v.snap.place && v.snap.place[g.id] != null && v.snap.place[g.id] !== Store.placeOf(g, v.snap.unitOf || {})).length; return orphanNote(Store.orphansAfter(X.id, X.d.units, v.snap.units || rec.units, X.d.unitOf, v.snap.unitOf || {})) + (mv ? '<p>有 ' + mv + ' 則導覽在第 ' + n + ' 版之後換過單元，還原後會留在現在的單元，要移回去請在導覽結構拖曳。</p>' : ''); }, restore(n) { const nn = Store.restoreExhibit(X.id, n), tab = X.tab; xInit(X.id); X.tab = tab; App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec)); } }); },
+      versions() { const rec = Store.exhibit(X.id); openVersions({ rec, diff: Store.diffExhibit, canEdit: Store.can('edit', X.id), canGo: Store.canGo(rec, X.id), dirty: xDirty,
+        note: n => { const v = rec.versions.find(x => x.n === n); const mv = Store.guidesOf(X.id).filter(g => v.snap.place && v.snap.place[g.id] != null && v.snap.place[g.id] !== Store.placeOf(g, v.snap.unitOf || {})).length; return orphanNote(Store.orphansAfter(X.id, X.d.units, v.snap.units || rec.units, X.d.unitOf, v.snap.unitOf || {})) + (mv ? '<p>有 ' + mv + ' 則導覽在第 ' + n + ' 版之後換過單元，還原後會留在現在的單元，要移回去請在導覽結構拖曳。</p>' : ''); }, restore(n) { const nn = Store.restoreExhibit(X.id, n), tab = X.tab; xInit(X.id); X.tab = tab; App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec, Store.canGo(rec, X.id))); } }); },
       'feed-sync'() { if (X.sync) return; X.sync = 'busy'; App.paint(true); const id = X.id; setTimeout(() => { if (!X || X.id !== id) return; Store.syncExhibit(id); X.sync = ''; if (App.ctx.id === 'exhibit') App.paint(true); UI.toast('已同步，官網資料沒有變動'); }, 1200); },
       'x-extra-remove'(el) { X.d.extras.splice(+el.dataset.i, 1); App.paint(true); },
       'x-video'() {
@@ -434,7 +434,7 @@
   function gHead() {
     const rec = gRec(), ex = Store.exhibit(G.ex);
     return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: ex.feed.name, href: '#/exhibits/' + G.ex }, { label: gTitle() }], title: gTitle(), rec, dirty: gDirty(),
-      extraTags: G.d.maint.on ? tag('維護中', 'warn', 'wrench') : '', canEdit: !gRO(), canPublish: Store.can('publish', G.ex) });
+      extraTags: G.d.maint.on ? tag('維護中', 'warn', 'wrench') : '', canEdit: !gRO(), canGo: Store.canGo(rec, G.ex), canOff: Store.can('publish', G.ex) });
   }
   function gSummary() {
     if (!G.showErr) return '';
@@ -541,7 +541,7 @@
   }
   const gClearImgErr = () => Object.keys(G.upErr).filter(k => k.startsWith('img')).forEach(k => { delete G.upErr[k]; });
   function gAfterImg(i) { App.paint(true); gLive(); const a = document.getElementById(Store.altField(i)); if (a && !a.value) a.focus(); }
-  function gRail() { return UI.checklist(gChecks(), G.showErr); }
+  function gRail() { return UI.checklist(gChecks(), G.showErr, { live: !!gRec() && gRec().status === 'published', can: Store.canGo(gRec(), G.ex) }); }
   /* 輸入時只更新會變的小塊，不重畫整頁 */
   function gLive() {
     App.patch('g-head', gHead()); App.patch('g-rail', gRail()); App.patch('g-langtabs', gLangTabs());
@@ -570,7 +570,7 @@
     const m = mode === 'draft' ? 'draft' : live ? 'update' : 'publish', wasNew = !G.id;
     const out = Store.saveGuide(G.id, G.ex, snap, m);
     const v = Store.curV(out);
-    UI.toast(m === 'draft' ? '草稿已儲存（第 ' + v + ' 版）' + (out.liveV ? '，觀眾看到的仍是第 ' + out.liveV + ' 版' : '') + (Store.can('publish', G.ex) ? '' : '；內容管理者會在待處理看到這份草稿') : m === 'update' ? '已更新，線上換成第 ' + v + ' 版' : '已上架，觀眾現在看得到這一則');
+    UI.toast(m === 'draft' ? '草稿已儲存（第 ' + v + ' 版）' + (out.liveV ? '，觀眾看到的仍是第 ' + out.liveV + ' 版' : '') + (Store.canGo(out, G.ex) ? '' : '；內容管理者會在待處理看到這份草稿') : m === 'update' ? '已更新，線上換成第 ' + v + ' 版' : '已上架，觀眾現在看得到這一則');
     keepLang = G.lang; keepTrack = G.track;
     if (wasNew) App.go('guides/' + out.id, { replace: true, force: true });
     else { gInit({ params: [G.id], query: {} }); App.paint(true); }
@@ -657,9 +657,9 @@
       },
       versions() {
         const rec = gRec();
-        openVersions({ rec, diff: (a, b) => Store.diffGuide(a, b, G.ex), canEdit: !gRO(), dirty: gDirty,
+        openVersions({ rec, diff: (a, b) => Store.diffGuide(a, b, G.ex), canGo: Store.canGo(rec, G.ex), canEdit: !gRO(), dirty: gDirty,
           note: n => { const u = (rec.versions.find(x => x.n === n).snap.unit) || ''; return u && !Store.unitsOf(G.ex).some(x => x.id === u) ? '<p class="strong">第 ' + n + ' 版的單元已經不在了，還原後這則會放在「' + Store.ORPHAN + '」。</p>' : ''; },
-          restore(n) { const nn = Store.restoreGuide(G.id, n); keepLang = G.lang; keepTrack = G.track; gInit({ params: [G.id], query: {} }); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec)); } });
+          restore(n) { const nn = Store.restoreGuide(G.id, n); keepLang = G.lang; keepTrack = G.track; gInit({ params: [G.id], query: {} }); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec, Store.canGo(rec, G.ex))); } });
       },
       'g-delete'() { const ex = G.ex; deleteGuide(G.id, () => { G = null; App.go('exhibits/' + ex, { force: true }); }); },
     },

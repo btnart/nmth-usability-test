@@ -48,7 +48,7 @@
     const S = window.SEED;
     const ver = (snap, action) => [{ n: 1, at: SEED_TIME, by: '系統', action: action || '建立', snap }];
     const st = {
-      uid: 'u1', seq: 1,
+      uid: 'u1', seq: 1000,
       users: clone(SEED_USERS),
       /* 登入：session＝目前是否登入；net＝示範情境（館內／館外連線）；fails、lock 依帳號記 */
       auth: { session: false, net: 'in', fails: {}, lock: {} },
@@ -206,8 +206,8 @@
     const u = me(), all = state.exhibits.slice().sort((a, b) => a.order - b.order);
     return u.role === 'editor' ? all.filter(e => u.exhibits.includes(e.id)) : all;
   }
-  /* action：view｜edit｜publish｜delete｜structure；ex：展覽 id。
-     上架、更新、下架（含批次）只有內容管理者與系統管理員可以（12/22 審查）；內容編輯只能存草稿 */
+  /* action：view｜edit｜update｜publish｜delete｜structure；ex：展覽 id。
+     update＝更新已上架的內容，內容編輯在負責的展覽也可以；publish＝首次上架、下架、重新上架（含批次）與清單的排列順序，只有內容管理者與系統管理員可以 */
   function can(action, ex) {
     const u = me();
     if (action === 'view') return u.role !== 'editor' || !ex || u.exhibits.includes(ex);
@@ -215,6 +215,8 @@
     if (u.role === 'editor') return action !== 'delete' && action !== 'publish' && (!ex || u.exhibits.includes(ex));
     return true;
   }
+  /* 這一筆能不能自己上線：已上架的看 update，還沒上架或下架過的看 publish */
+  const canGo = (rec, ex) => can(rec && rec.status === 'published' ? 'update' : 'publish', ex);
   const adminContact = () => (state.users.find(u => u.role === 'admin') || {}).name || '系統管理員';
 
   /* ---------- 異動紀錄 ---------- */
@@ -722,7 +724,7 @@
     ROLES, STATUS, TR_STATE, ISSUE, FOREIGN,
     get state() { return state; },
     subscribe: f => listeners.push(f), reset, persist: commit,
-    me, role, can, exhibitsVisible, adminContact,
+    me, role, can, canGo, exhibitsVisible, adminContact,
     cur, curV, liveSnap, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, draftUnitOf, placeOf, guideImgs, altMiss, altField, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,

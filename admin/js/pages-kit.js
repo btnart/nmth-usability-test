@@ -113,17 +113,18 @@
     };
     E.ex = () => (o.ex ? o.ex(E.d) : undefined);
     E.ro = () => !Store.can('edit', E.ex());
-    E.canPublish = () => Store.can('publish', E.ex());
+    /* 清單的排列順序等整頁設定（doc）不分首次與更新，一律看 publish */
+    E.canGo = () => (o.kind === 'doc' ? Store.can('publish', E.ex()) : Store.canGo(E.rec(), E.ex()));
     E.dirty = () => !!E.d && JSON.stringify(E.d) !== E.base;
     E.checks = () => (o.checks ? o.checks(E.d, E) : { must: [], advice: [], ready: true, done: 0 });
     E.title = () => o.title(E.d, E);
-    E.head = () => PX.editHead({ crumbs: o.crumbs(E.d, E), title: E.title(), rec: E.rec(), dirty: E.dirty(), canEdit: !E.ro(), canPublish: E.canPublish(), noUnpublish: o.noUnpublish, extraTags: o.extraTags ? o.extraTags(E.d) : '', blankDesc: o.blankDesc });
+    E.head = () => PX.editHead({ crumbs: o.crumbs(E.d, E), title: E.title(), rec: E.rec(), dirty: E.dirty(), canEdit: !E.ro(), canGo: E.canGo(), canOff: Store.can('publish', E.ex()), noUnpublish: o.noUnpublish, extraTags: o.extraTags ? o.extraTags(E.d) : '', blankDesc: o.blankDesc });
     E.summary = () => {
       if (!E.showErr) return '';
       const miss = E.checks().must.filter(m => !m.ok);
       return miss.length ? UI.notice({ kind: 'error', id: 'e-errsum', title: '還有 ' + miss.length + ' 項沒完成，不能' + (E.rec() && E.rec().status === 'published' ? '更新' : '上架'), list: miss.map(m => ({ text: m.label + '：' + m.todo, field: m.field, lang: m.lang })) }) : '';
     };
-    E.rail = () => (o.checks ? UI.checklist(E.checks(), E.showErr) : '');
+    E.rail = () => (o.checks ? UI.checklist(E.checks(), E.showErr, { live: !!E.rec() && E.rec().status === 'published', can: E.canGo() }) : '');
     E.live = () => { App.patch('e-head', E.head()); App.patch('e-rail', E.rail()); const s = document.getElementById('e-summary'); if (s && E.showErr) s.innerHTML = E.summary(); if (o.onLive) o.onLive(E); };
     E.save = mode => {
       const rec = E.rec(), live = rec && rec.status === 'published';
@@ -148,9 +149,9 @@
     };
     E.versions = () => {
       const rec = E.rec();
-      PX.openVersions({ rec, diff: o.diff, canEdit: !E.ro(), dirty: E.dirty, restore(n) {
+      PX.openVersions({ rec, diff: o.diff, canEdit: !E.ro(), canGo: E.canGo(), dirty: E.dirty, restore(n) {
         const nn = o.kind === 'doc' ? Store.restoreDoc(o.key, n, o.diff) : Store.restoreItem(o.coll, E.id, n, o.diff);
-        E.init(o.kind === 'doc' ? null : E.id); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec));
+        E.init(o.kind === 'doc' ? null : E.id); App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec, E.canGo()));
       } });
     };
     E.leave = cb => PX.leaveDialog(() => E.save('draft'))(cb);
@@ -201,8 +202,8 @@
     /* 固定在畫面底部，不推動清單 */
     E.bar = () => {
       const rec = E.rec(), dirty = E.dirty(); if (E.ro() || (!dirty && Store.statusOf(rec) !== 'changed')) return '';
-      return '<div class="bulkbar" role="region" aria-label="排列順序"><span class="bulkbar__count">' + (dirty ? '順序有修改，還沒儲存' : '新順序是草稿，' + (E.canPublish() ? '還沒上線' : '內容管理者更新後才會上線')) + '</span>' +
-        (dirty ? btn('復原', { variant: 'ghost', sm: true, act: 'order-undo' }) : '') + '<span class="grow"></span>' + btn('存草稿', { sm: true, act: 'save-draft', disabled: !dirty }) + (E.canPublish() ? btn('更新', { variant: 'primary', sm: true, act: 'publish' }) : '') + '</div>';
+      return '<div class="bulkbar" role="region" aria-label="排列順序"><span class="bulkbar__count">' + (dirty ? '順序有修改，還沒儲存' : '新順序是草稿，' + (E.canGo() ? '還沒上線' : '內容管理者更新後才會上線')) + '</span>' +
+        (dirty ? btn('復原', { variant: 'ghost', sm: true, act: 'order-undo' }) : '') + '<span class="grow"></span>' + btn('存草稿', { sm: true, act: 'save-draft', disabled: !dirty }) + (E.canGo() ? btn('更新', { variant: 'primary', sm: true, act: 'publish' }) : '') + '</div>';
     };
     E.history = () => btn('順序版本紀錄', { variant: 'ghost', icon: 'history', act: 'versions' });
     E.acts['order-undo'] = () => { E.init(); App.paint(true); };

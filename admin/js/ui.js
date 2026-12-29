@@ -149,8 +149,9 @@
       '<p class="feed__foot" role="status">' + (o.state === 'error' ? icon('alert-circle', 'ic--sm') + '<span>同步失敗：官網沒有回應。目前顯示的是 ' + esc(o.at) + ' 的資料。</span>'
         : o.state === 'busy' ? '<span>正在向官網取得最新資料…</span>' : '<span>來源：本館官網</span><span>・</span><span>最後同步 ' + esc(o.at) + '</span>') + '</p></div>';
   }
-  /* 上架檢核面板。c：Store.guideChecks() 的結果；showErrors：按過上架被擋之後把沒過的標紅 */
-  function checklist(c, showErrors) {
+  /* 上架檢核面板。c：Store.guideChecks() 的結果；showErrors：按過上架被擋之後把沒過的標紅；who：{live 已上架, can 能自己上線} */
+  function checklist(c, showErrors, who) {
+    const w = who || { can: true }, verb = w.live ? '更新' : '上架';
     const total = c.must.length;
     const item = (m, kind) => {
       const inner = icon(kind === 'ok' ? 'check-circle' : kind === 'warn' ? 'alert' : kind === 'error' ? 'alert-circle' : 'circle') + '<span><b>' + esc(m.label) + '</b>' + (kind !== 'ok' && m.todo ? '<small>' + esc(m.todo) + '</small>' : '') + '</span>';
@@ -161,7 +162,7 @@
       '<div class="checklist__bar" aria-hidden="true">' + c.must.map((m, i) => '<i class="' + (i < c.done ? 'is-on' : '') + '"></i>').join('') + '</div>' +
       '<ul>' + c.must.map(m => item(m, m.ok ? 'ok' : showErrors ? 'error' : 'todo')).join('') + '</ul>' +
       (c.advice.length ? '<p class="checklist__sub">提醒（不影響上架）</p><ul>' + c.advice.map(m => item(m, 'warn')).join('') + '</ul>' : '') +
-      '<p class="checklist__foot">' + (c.ready ? (!window.Store || Store.can('publish') ? '必填項目都齊了，可以上架。' : '必填項目都齊了，存草稿後由內容管理者上架。') : '存草稿不受限制；' + (total - c.done) + ' 項補齊後才能上架。') + '</p></section>';
+      '<p class="checklist__foot">' + (c.ready ? (w.can ? '必填項目都齊了，可以' + verb + '。' : '必填項目都齊了，存草稿後由內容管理者' + verb + '。') : '存草稿不受限制；' + (total - c.done) + ' 項補齊後才能' + verb + '。') + '</p></section>';
   }
   /* 檔案列。f：{name,size,dur}；actions：右側按鈕 HTML */
   function fileRow(o) {
