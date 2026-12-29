@@ -68,7 +68,7 @@
         w.title = w.title.trim(); w.links = w.links.filter(l => l.label.trim()); c.close(); done(w);
       } });
   }
-  docPage('home', HM, homeBody, { page: { preview: () => ({ label: '首頁' }),
+  docPage('home', HM, homeBody, { page: { preview: () => ({ label: '首頁', note: m => ((Store.viewSnap(Store.doc('home'), '', m) || { blocks: [] }).blocks.some(b => b.k === 'info' && b.on) ? '自己新增的資訊區塊，前臺還沒有對應的版面，預覽看不到。' : '') }),
     files: {
       'h-landing'(f) { UI.readImage(f).then(m => { HM.d.landing = { mid: Store.addMedia(m), name: m.name, size: m.size }; HM.upErr.landing = ''; App.paint(true); HM.live(); }).catch(e => { HM.upErr.landing = e.message; App.paint(true); }); },
       'h-hero'(f) { UI.readImage(f).then(m => { HM.d.hero = { mid: Store.addMedia(m), name: m.name, size: m.size }; HM.upErr.hero = ''; App.paint(true); HM.live(); }).catch(e => { HM.upErr.hero = e.message; App.paint(true); }); },
@@ -108,7 +108,7 @@
       field('出現的時間', select({ id: 'h-leave', value: d.leaveMin, bind: 'leaveMin', disabled: ro, options: [[15, '閉館前 15 分鐘'], [30, '閉館前 30 分鐘'], [45, '閉館前 45 分鐘'], [60, '閉館前 60 分鐘']] }), { id: 'h-leave', hint: '到了這個時間，首頁的「參觀前先聽」按鈕會換成「離館指南」。' }) + '</div></section>';
     return feed + dates + leave;
   }
-  docPage('hours', HR, hoursBody, { onField(path) { if (path === 'leaveMin') HR.d.leaveMin = +HR.d.leaveMin; }, page: { preview: () => ({ label: '首頁' }),
+  docPage('hours', HR, hoursBody, { onField(path) { if (path === 'leaveMin') HR.d.leaveMin = +HR.d.leaveMin; }, page: { preview: () => ({ label: '首頁', fixed: '開放時間' }),
     acts: {
       'hr-sync'() { if (hrSync) return; hrSync = 'busy'; App.paint(true); setTimeout(() => { hrSync = ''; Store.syncFeed('hoursFeed', '開放時間與休館日'); if (App.ctx.id === 'hours') App.paint(true); UI.toast('已同步，官網的開館時間沒有變動'); }, 1200); },
       'hs-add'() { HR.d.seasons.push({ id: uid('s'), name: '', from: '', to: '' }); App.paint(true); HR.live(); const el = document.getElementById('hs-n-' + (HR.d.seasons.length - 1)); if (el) el.focus(); },
@@ -157,7 +157,7 @@
     return text + img + audio + sign;
   }
   docPage('pre', PRE, preBody, { rail: true, page: {
-    preview: () => ({ go: 'pre', label: '參觀前先聽', lang: PRE.lang }),
+    preview: () => ({ go: 'pre', label: '參觀前先聽', lang: PRE.lang, fixed: '參觀前先聽' }),
     reveal(id, lang) { const want = lang || (/-(en|ja|ko)$/.exec(id || '') || [])[1] || (/^p-\w+-zh$/.test(id || '') ? 'zh' : ''); if (want && want !== PRE.lang) { PRE.lang = want; App.paint(true); } },
     onField(path, v) { PX.setPath(PRE.d, path, v); ML.touch(PRE.d, path, P_FIELDS); PRE.live(); },
     files: {
@@ -192,7 +192,7 @@
       '<div class="card__foot">點位的位置在「設施點位」頁調整。</div></section>';
     return feed + map;
   }
-  docPage('events', EV, eventsBody, { page: { preview: () => ({ label: '首頁・本日活動' }),
+  docPage('events', EV, eventsBody, { page: { preview: () => ({ label: '首頁・本日活動', fixed: '活動' }),
     acts: {
       'ev-pin'(el) { const i = +el.id.split('-').pop(), e = st().eventsFeed.list[i]; EV.d.pins[e.name] = el.value; EV.live(); },
       'ev-sync'() { if (evSync) return; evSync = 'busy'; App.paint(true); setTimeout(() => { evSync = ''; Store.syncFeed('eventsFeed', '今日活動'); if (App.ctx.id === 'events') App.paint(true); UI.toast('已同步，官網的活動與場次沒有變動'); }, 1200); },
@@ -257,7 +257,7 @@
         c.close(); done(w);
       } });
   }
-  docPage('faq', FQ, faqBody, { page: { preview: () => ({ label: '首頁・常見問題' }),
+  docPage('faq', FQ, faqBody, { page: { preview: () => ({ label: '首頁・常見問題', fixed: '常見問題' }),
     acts: {
       'fq-add'() { faqDialog(null, w => { FQ.d.items.push(w); App.paint(true); FQ.live(); UI.toast('已加入第 ' + FQ.d.items.length + ' 題，存檔後才會出現在前臺'); }); },
       'fq-edit'(el) { const i = FQ.d.items.findIndex(x => x.id === el.dataset.id); faqDialog(FQ.d.items[i], w => { FQ.d.items[i] = w; App.paint(true); FQ.live(); }); },
@@ -356,7 +356,7 @@
   App.page('qr', {
     route: /^qr$/, nav: 'qr',
     enter() { if (libState !== 'ok') loadLibs().then(() => { if (App.ctx.id === 'qr') App.paint(true); }); },
-    preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'pt:' + labelItems(Q.ex, Q.all)[0].s.no, label: '展籤：' + labelName(labelItems(Q.ex, Q.all)[0]) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : Q.tab === 'signs' && signItems()[0] ? { go: 'sign:' + signItems()[0].code, label: '手語影片：' + signItems()[0].title } : Q.tab === 'system' ? { go: 'sign', label: '手語導覽' } : { label: '首頁' }),
+    preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'guide:' + labelItems(Q.ex, Q.all)[0].g.id, label: '展籤：' + labelName(labelItems(Q.ex, Q.all)[0]) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : Q.tab === 'signs' && signItems()[0] ? { go: 'sign:' + signItems()[0].code, label: '手語影片：' + signItems()[0].title } : Q.tab === 'system' ? { go: 'sign', label: '手語導覽' } : { label: '首頁' }),
     render() {
       const head = listHead('首頁與進站', 'QR Code 與連結');
       let body;

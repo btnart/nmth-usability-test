@@ -1,0 +1,273 @@
+/* 前臺預覽：讓後臺打開的前臺頁面照後臺目前的資料顯示。
+   只有網址帶 ?pv=live（已上線）或 ?pv=draft（草稿）時，前臺才會載入這支程式；直接打開前臺完全不會用到。
+   資料直接讀後臺存在同一個瀏覽器裡的內容（store.js），看得到什麼照後臺登入的身分判斷，改網址參數不會多看到東西。
+   原則：後臺沒改過的欄位，前臺維持原本的資料；只有改過、新增、下架的才蓋上去。
+   沒有連動的：參觀前先聽、常見問題、開放時間、今日活動、樓層底圖、設施、路徑、園區、翻譯、隱私權（後臺預覽會寫明）。 */
+(function () {
+  'use strict';
+  const MODE = new URLSearchParams(location.search).get('pv') === 'draft' ? 'draft' : 'live';
+
+  /* 預覽只看不寫：後臺的存檔只讀；前臺自己的收藏、筆記、續聽記在這一頁的記憶體，不和觀眾用的前臺混在一起 */
+  const mem = new Map([['nmth.howtoOff', '1']]), P = Storage.prototype, realGet = P.getItem;
+  P.getItem = function (k) { return mem.has(k) ? mem.get(k) : /^nmth-admin-state/.test(k) ? realGet.call(this, k) : null; };
+  P.setItem = function (k, v) { mem.set(k, String(v)); };
+  P.removeItem = function (k) { mem.delete(k); };
+
+  const TRK = { zh: '中文', tw: '臺灣台語', hak: '客語', en: '英文', ja: '日文', ko: '韓文' }, FOREIGN = ['en', 'ja', 'ko'];
+  const BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#E8E4DE"/><text x="200" y="156" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#5F5F5F">還沒有圖片</text></svg>');
+  const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const lines = t => String(t || '').split('\n').filter(x => x.trim()).map(esc);
+  const path = f => { const s = window.Store.fileSrc(f); return s ? s.replace(/^\.\.\/b\/assets-b\//, '') : ''; };
+  const pic = f => path(f) || BLANK;
+  const fill = (arr, list) => arr.splice(0, arr.length, ...list);
+  const hideKey = (o, k, hide) => { if (o[k]) Object.defineProperty(o, k, { enumerable: !hide, configurable: true }); };
+
+  let base = null, signs = {}, signAt = {}, homeSnap = null, homeSeed = null;
+
+  /* 前臺原本的資料先留一份；圖片、音檔讀回來後會重套一次，每次都從原本的開始 */
+  function keep() {
+    const own = o => Object.getOwnPropertyDescriptors(o);
+    base = { items: Object.assign({}, ITEMS), ex: Object.fromEntries(Object.keys(EXHIBITIONS).map(k => [k, own(EXHIBITIONS[k])])), exKeys: Object.keys(EXHIBITIONS),
+      rt: Object.fromEntries(Object.keys(ROUTES).map(k => [k, own(ROUTES[k])])), pins: JSON.parse(JSON.stringify(PINS)), units: PERM_UNITS.slice(), homeRt: HOME_RT.slice(),
+      themes: THEMES.slice(), rooms: Object.keys(ROOMS4), exLines: window.exLines, goSign: window.goSign, scrHome: window.scrHome, exVoice: window.exVoice, scrEx: window.scrEx, landing: SCREENS.landing };
+  }
+  function restore() {
+    Object.keys(ITEMS).forEach(k => { if (!base.items[k]) delete ITEMS[k]; }); Object.assign(ITEMS, base.items);
+    Object.keys(ITEMS).forEach(k => { delete ITEMS[k]._lv; });
+    Object.getOwnPropertyNames(EXHIBITIONS).forEach(k => { delete EXHIBITIONS[k]; });
+    Object.keys(ROUTES).forEach(k => { if (!base.rt[k]) delete ROUTES[k]; else ROUTES[k] = Object.defineProperties({}, base.rt[k]); });
+    Object.keys(base.pins).forEach(f => { PINS[f] = Object.assign({}, base.pins[f]); });
+    fill(PERM_UNITS, base.units); fill(HOME_RT, base.homeRt); fill(THEMES, base.themes);
+    base.rooms.forEach(k => hideKey(ROOMS4, k, false));
+  }
+  const patch = (id, o) => { const x = Object.defineProperties({}, Object.getOwnPropertyDescriptors(ITEMS[id])); delete x._lv; ITEMS[id] = Object.assign(x, o); return ITEMS[id]; };
+  function setPin(id, pin) {
+    Object.keys(PINS).forEach(f => { delete PINS[f][id]; });
+    if (pin && PINS[pin.floor]) PINS[pin.floor][id] = [pin.x, pin.y];
+  }
+
+  /* ---------- 導覽內容 ---------- */
+  /* s＝要顯示的版本，o＝示範資料原本的版本（後臺新增的沒有） */
+  function guideItem(id, s, o) {
+    const ch = (...k) => !o || k.some(f => !same(s[f], o[f])), S0 = window.Store;
+    if (o && !ch('name', 'text', 'tr', 'kind', 'no', 'floor', 'zone', 'img', 'more', 'audio', 'trackText', 'maint', 'pin')) return;
+    if (!o) ITEMS[id] = { n: '', no: '', unit: '', d: 60, tonly: true, voice: false };
+    const x = patch(id, {});
+    if (ch('name')) x.n = esc(s.name.zh.trim() || '未命名的導覽內容');
+    if (ch('text')) x.txt = esc(s.text.zh);
+    if (ch('no')) x.no = s.no || '';
+    if (ch('floor')) x.fl = s.floor;
+    if (ch('zone')) x.zone = esc(s.zone);
+    if (ch('img', 'more')) { x.img = pic(s.img); x.imgs = [x.img].concat((s.more || []).filter(m => m.img).map(m => pic(m.img))); }
+    if (ch('maint')) x.maint = s.maint.on ? esc(s.maint.note || '維護中') : undefined;
+    if (ch('pin')) { setPin(id, s.pin); x.pinTBD = !s.pin || !!s.pin.tbd; }
+    if (ch('name', 'text', 'tr')) {
+      /* 外文：有內容才蓋上；審核過的不標「AI 翻譯」，其餘照後臺的說明標示 */
+      const old = x.i18n || {}, ok = {}; x.i18n = {};
+      FOREIGN.forEach(l => {
+        const n = (s.name[l] || '').trim(), t = (s.text[l] || '').trim(); if (!n && !t) return;
+        x.i18n[l] = {}; if (n) x.i18n[l].n = esc(n); if (t) x.i18n[l].txt = esc(t);
+        if (o && old[l] && old[l].tx && s.text[l] === o.text[l] && s.name[l] === o.name[l]) x.i18n[l].tx = old[l].tx;
+        const st = S0.trState(s, l); ok[l] = st === 'reviewed' || (st === 'stale' && s.tr[l].s === 'reviewed');
+      });
+      Object.defineProperty(x, 'i18nAI', { configurable: true, enumerable: true, get: () => !ok[S.lang] });
+    }
+    if (ch('kind', 'audio')) {
+      const tr = s.kind === 'voice' ? Object.keys(TRK).filter(k => s.audio[k]) : [];
+      x.tracks = tr.map(k => TRK[k]); x.audio = {}; x.dur = {}; x.voice = tr.length > 0;
+      tr.forEach(k => { x.audio[TRK[k]] = path(s.audio[k]) || 'data:,'; x.dur[TRK[k]] = s.audio[k].dur || 0; });
+      if (x.voice) { delete x.tonly; x.d = x.dur[x.tracks[0]] || 60; } else if (!x.sign) x.tonly = true;
+    }
+    if (!x.voice && !x.audio && !x.sign && ch('text', 'kind') || ch('kind', 'audio') && !x.voice && !x.sign) x.d = gDur(s.text.zh);
+    if (s.kind === 'voice' && ch('text', 'trackText', 'audio', 'kind')) {
+      /* 逐字稿：後臺填什麼就顯示什麼。沒改過的音軌留著原本的 */
+      const T = Object.assign({}, x.txT);
+      Object.keys(TRK).forEach(k => {
+        const ui = k === 'zh' || FOREIGN.includes(k), now = ui ? s.text[k] : s.trackText[k], was = o && (ui ? o.text[k] : o.trackText[k]);
+        if (!s.audio[k]) { delete T[TRK[k]]; return; }
+        if (o && same(now, was) && same(o.audio[k] && 1, 1) && o.kind === s.kind) return;
+        T[TRK[k]] = (now || '').trim() ? lines(now) : ['（這個語言還沒有逐字稿）'];
+      });
+      x.txT = T;
+    }
+  }
+
+  /* ---------- 手語影片 ---------- */
+  /* 沒改過的沿用前臺原本的那一則；改過或新增的自成一則，名稱用影片自己的標題 */
+  function buildSigns(okEx, guideShown) {
+    const St = window.Store, seedOf = {}; window.SEED.signs.forEach(s => { seedOf[s.id] = s; });
+    signs = {}; signAt = {};
+    const byGuide = {}, ids = (St.viewSnap(St.doc('signs'), '', MODE) || St.docLive('signs')).ids;
+    St.itemsOf('signs', ids).forEach(rec => {
+      const s = St.viewSnap(rec, St.cur(rec).ex, MODE); if (!s) return;
+      const sd = seedOf[rec.id], o = sd && rec.versions[0].snap, g0 = sd && sd.guides[0], num = rec.id.replace(/^sv/, '');
+      let id = sd ? (g0 || 'sg' + num) : rec.id;
+      const keepG = !g0 || (guideShown[g0] && ITEMS[g0] === base.items[g0]);
+      if (!(sd && same(s, o) && keepG)) {
+        id = sd ? 'sg' + num : rec.id;
+        const units = okEx[s.ex] ? okEx[s.ex].units : [], u = units.find(q => q.id === s.unit), g = s.guides.map(k => ITEMS[k]).find(Boolean), file = s.src.kind === 'file';
+        ITEMS[id] = { n: esc(s.title || '未命名的手語影片'), no: '', unit: u ? esc(u.name) : '', zone: u ? esc(u.name.replace(/^.、/, '')) : '', fl: (s.pin && s.pin.floor) || (EXHIBITIONS[s.ex] || {}).fl || '2F', voice: false, lv: 2, sign: true,
+          sv: (file && path(/^media:/.test(s.src.url) ? { mid: s.src.url.slice(6) } : { src: s.src.url })) || 'data:,', sp: pic(s.poster), d: s.dur || 60,
+          txt: g ? g.txt || '' : '', img: g ? g.img : pic(s.poster), pinTBD: !s.pin || !!s.pin.tbd };
+        setPin(id, s.pin);
+      }
+      (signs[s.ex] = signs[s.ex] || []).push(id); signAt[num] = id; signAt[rec.id] = id;
+      s.guides.forEach(k => { if (!byGuide[k]) byGuide[k] = { rec, s, o }; });
+    });
+    /* 導覽上的手語影片：影片換了、下架了，導覽跟著換 */
+    Object.keys(guideShown).forEach(k => {
+      const x = ITEMS[k], b = byGuide[k]; if (!x) return;
+      if (!b) { if (x.sign) { patch(k, {}); const y = ITEMS[k]; delete y.sign; delete y.sv; delete y.sp; if (!y.voice) { y.tonly = true; y.d = gDur(y.txt); } } return; }
+      if (x.sign && b.o && same(b.s.src, b.o.src) && same(b.s.dur, b.o.dur) && same(b.s.poster, b.o.poster)) return;
+      if (x.voice) return;
+      const v = ITEMS[signAt[b.rec.id]]; patch(k, { sign: true, sv: v.sv, sp: v.sp, d: v.d }); delete ITEMS[k].tonly;
+    });
+  }
+
+  /* ---------- 展覽、單元、導覽順序 ---------- */
+  function buildExhibits() {
+    const St = window.Store, okEx = {}, shown = {}, list = St.state.exhibits.slice().sort((a, b) => a.order - b.order);
+    list.forEach(e => {
+      const s = St.viewSnap(e, e.id, MODE), o = base.ex[e.id] && e.versions[0].snap, draft = MODE === 'draft' && St.canDraft(e.id);
+      if (!s && !base.ex[e.id]) return;
+      const units = (draft && s && s.units) || e.units, loose = (draft && s && s.loose != null ? s.loose : e.loose) || 0, ord = (draft && s && s.order) || {}, moved = (draft && s && s.unitOf) || {};
+      const x = Object.defineProperties({}, base.ex[e.id] || {});
+      if (!base.ex[e.id]) {
+        const f = e.feed, place = f.floor + ' ' + f.room;
+        Object.assign(x, { n: esc(f.name), date: esc(f.date), type: f.type, fl: f.floor, intro: esc(f.intro), theme: 2, items: [] });
+        Object.defineProperty(x, 'meta', { configurable: true, enumerable: true, get() { const l = guideIds(e.id); return [l.length + ' 個導覽點・約 ' + Math.round(l.reduce((n, id) => n + (ITEMS[id] || { d: 0 }).d, 0) / 60) + ' 分鐘', esc(place)]; } });
+      }
+      if (s && (!o || !same(s.hero, o.hero))) x.hero = pic(s.hero || s.card);
+      if (s && (!o || !same(s.card, o.card))) x.card = pic(s.card || s.hero);
+      EXHIBITIONS[e.id] = x;
+      if (s) okEx[e.id] = { units };
+      if (e.id === 'perm') fill(PERM_UNITS, units.map(u => esc(u.name)));
+      const top = [], grp = Object.fromEntries(units.map(u => [u.id, []])), none = [];
+      St.guidesOf(e.id).map(g => [ord[g.id] != null ? ord[g.id] : g.order, g]).sort((a, b) => a[0] - b[0]).forEach(([, g]) => {
+        const gs = s && St.viewSnap(g, e.id, MODE), seeded = !!base.items[g.id];
+        if (!gs) { if (seeded) { patch(g.id, { no: '' }); setPin(g.id, null); } return; }
+        guideItem(g.id, gs, seeded && g.versions[0].snap);
+        shown[g.id] = e.id;
+        const u = units.find(q => q.id === (draft ? St.placeOf(g, moved) : gs.unit)), nm = u ? esc(u.name) : '', y = ITEMS[g.id];
+        if (y.unit !== undefined || u) { if ((y.unit || '') !== nm) patch(g.id, { unit: nm }); }
+        if (ITEMS[g.id].lv == null && !seeded && (u || e.id === 'perm')) patch(g.id, { lv: 2 });
+        (g.role === 'overview' ? top : u ? grp[u.id] : none).push(g.id);
+      });
+      const seq = units.map(u => grp[u.id]); seq.splice(Math.max(0, Math.min(seq.length, loose)), 0, none);
+      const ids = top.concat(...seq);
+      if (e.id === 'perm') x.guide = ids; else x.items = ids;
+    });
+    base.exKeys.filter(k => !EXHIBITIONS[k]).forEach(k => { EXHIBITIONS[k] = Object.defineProperties({}, base.ex[k]); });
+    list.forEach(e => { if (!okEx[e.id]) { hideKey(EXHIBITIONS, e.id, true); hideKey(ROOMS4, e.id, true); } });
+    const on = list.filter(e => okEx[e.id]).map(e => e.id);
+    fill(HOME_EX, on); fill(EXF_LIST, on.filter(k => base.ex[k]));
+    if (S.heard.perm) S.heard.perm = new Set([...S.heard.perm].filter(id => shown[id]));
+    return { okEx, shown };
+  }
+
+  /* ---------- 主題路線與站點 ---------- */
+  function buildRoutes(shown) {
+    const St = window.Store, seedStop = {}, seen = {}, dict = (zh, m, was) => FOREIGN.forEach(l => { const t = (m[l] || '').trim(); if (!t || t === (was || {})[l]) return; const k = esc(zh), v = esc(t); if (l === 'en') { T_EN[k] = v; EN[k] = v; } else { I18N[l][k] = v; delete I18N_VAL[l]; } });
+    window.SEED.stops.forEach(x => { seedStop[x.id] = x; });
+    const ids = (St.viewSnap(St.doc('routes'), '', MODE) || St.docLive('routes')).ids, vis = [];
+    St.itemsOf('routes', ids).forEach(rec => {
+      const s = St.viewSnap(rec, 'perm', MODE); if (!s) return;
+      const o = base.rt[rec.id] && rec.versions[0].snap, r = ROUTES[rec.id] || (ROUTES[rec.id] = {}), ch = f => !o || !same(s[f], o[f]);
+      if (ch('name')) { r.n = esc(s.name.zh || '未命名的路線'); dict(s.name.zh, s.name); }
+      if (ch('text')) { r.desc = esc(s.text.zh); dict(s.text.zh, s.text); }
+      if (ch('intro')) { r.intro = esc(s.intro.zh); dict(s.intro.zh, s.intro); }
+      if (ch('card')) r.card = pic(s.card);
+      const list = s.stops.map(x => x.id).filter(id => St.stop(id) || (s.stopData || {})[id]);
+      if (!o || !same(list, o.stops.map(x => x.id))) { r.list = list; r.stations = list.length; }
+      if (!o || ch('place') || ch('stops')) { const place = esc(s.place); Object.defineProperty(r, 'meta', { configurable: true, enumerable: true, get: () => [rsMeta(r.list), place] }); }
+      vis.push(rec.id);
+      /* 站點是共用的：線上看共用的那一份；草稿再蓋上路線草稿裡改過的站點 */
+      list.forEach(id => {
+        const mine = MODE === 'draft' && St.canDraft('perm') && (s.stopData || {})[id]; if (seen[id] && !mine) return; seen[id] = 1;
+        const d = Object.assign({}, St.stop(id), mine || {}), sd = seedStop[id], g = d.guide && shown[d.guide] ? ITEMS[d.guide] : null;
+        const chg = !sd || d.name !== sd.name || path(d.img) !== sd.img.replace(/^\.\.\/b\/assets-b\//, '') || d.zone !== sd.zone || (d.text || '') !== sd.text || (d.guide || '') !== sd.guide || (sd.guide && (!g || g !== base.items[sd.guide]));
+        if (chg) ITEMS[id] = Object.assign({}, base.items[id] || {}, { _lv: undefined, n: esc(d.name || '未命名的站點'), img: pic(d.img), zone: esc(d.zone), fl: d.floor || '2F', rstop: true, voice: false, tonly: true, guide: g ? d.guide : null, no: '', txt: g ? g.txt : esc(d.text), d: g ? g.d : 120 });
+        const p = St.state.pins[id], q = window.SEED.pins[id];
+        if (!same(p, q)) setPin(id, p);
+      });
+    });
+    const seedIds = St.doc('routes').versions[0].snap.ids, order = same(ids, seedIds) ? base.homeRt.filter(k => vis.includes(k)).concat(vis.filter(k => !base.homeRt.includes(k))) : vis;
+    fill(HOME_RT, order);
+    fill(THEMES, order.map(k => {
+      const t = base.themes.find(q => q.k === k), r = ROUTES[k], over = Object.assign({}, t && t.over);
+      if (over.card && base.rt[k] && r.card !== base.rt[k].card.value) over.card = r.card;
+      return Object.assign({ tags: ['常設展'] }, t, { k, route: true, over, meta: r.meta });
+    }));
+  }
+
+  /* ---------- 首頁 ---------- */
+  function homeHtml(html) {
+    const s = homeSnap, o = homeSeed; if (!s || same(s, o)) return html;
+    const t = document.createElement('template'); t.innerHTML = html;
+    const sc = t.content.querySelector('#sc'), q = x => sc.querySelector(':scope > ' + x), zh = S.lang === 'zh';
+    if (!same(s.hero, o.hero)) sc.querySelector('.hpan').setAttribute('src', A(pic(s.hero)));
+    if (zh && s.title !== o.title) sc.querySelector('.plaque > p:last-child').textContent = s.title;
+    const next = (a, n) => { const l = [a]; while (a && n--) { a = a.nextElementSibling; l.push(a); } return l.filter(Boolean); }, fb = [...sc.children].find(e => /'fbm'/.test(e.innerHTML) && !e.id);
+    const part = { pre: next(q('.prebtn'), 0), events: next(q('#secEv'), 0), exhibits: next(q('#secEx'), 1), routes: next(q('#secRt'), 1), a11y: next(q('#secA11y'), 1), map: next(q('#secMap'), 0), faq: next(q('#secFaq'), 1), feedback: next(fb, 0) };
+    const line = q('.divider'), end = document.createElement('i'); part.pre[0].before(end);
+    sc.querySelectorAll(':scope > .divider').forEach(d => d.remove());
+    Object.values(part).forEach(l => l.forEach(e => e.remove()));
+    let prev = '';
+    s.blocks.forEach(b => {
+      const l = part[b.k]; if (!b.on || !l || !l.length) return;
+      const was = o.blocks.find(x => x.k === b.k);
+      if (zh && was && b.title !== was.title) { const h = l[0].querySelector('b'); if (h) h.textContent = b.title; }
+      if (prev && !(prev === 'events' && b.k === 'exhibits')) end.before(line.cloneNode());
+      l.forEach(e => end.before(e)); prev = b.k;
+    });
+    end.remove();
+    /* 往下捲時上方的跳轉列，跟著同一份順序 */
+    const bar = t.content.querySelector('#hbar .hs'), SEC = { events: 'secEv', exhibits: 'secEx', routes: 'secRt', a11y: 'secA11y', map: 'secMap', faq: 'secFaq' };
+    if (bar) { const c = {}; [...bar.children].forEach(e => { c[e.dataset.sec] = e; e.remove(); }); s.blocks.forEach(b => { const e = c[SEC[b.k]], was = o.blocks.find(x => x.k === b.k); if (!b.on || !e) return; if (zh && was && b.title !== was.title) e.textContent = b.title; bar.append(e); }); }
+    return t.innerHTML;
+  }
+
+  /* 進站網址：後臺的 guide:〈id〉、sv:〈id〉、route:〈id〉換成前臺看得懂的；看不到的內容改開首頁 */
+  function route(okEx, shown) {
+    const [k, id] = (_qs.get('go') || '').split(':'), home = () => _qs.set('go', 'home');
+    if (k === 'guide') {
+      const ex = shown[id]; if (!ex) return home();
+      const was = S.heard[ex];
+      _qs.set('go', 'tour:' + ex + ':' + (guideIds(ex).indexOf(id) + 1));
+      Promise.resolve().then(() => { S.heard[ex] = was || new Set(); render(); });   /* tour 會把前面幾則記成聽過，預覽不用 */
+    } else if (k === 'sv') { if (signAt[id]) _qs.set('go', 'sign:' + id); else home(); }
+    else if (k === 'route') { home(); if (HOME_RT.includes(id)) Promise.resolve().then(() => { S.screen = 'home'; openRoute(id); }); }
+    else if ((k === 'ex' || k === 'tour') && !okEx[id]) home();
+  }
+
+  function apply() {
+    const St = window.Store;
+    restore();
+    const { okEx, shown } = buildExhibits();
+    buildSigns(okEx, shown);
+    buildRoutes(shown);
+    homeSnap = St.viewSnap(St.doc('home'), '', MODE); homeSeed = St.doc('home').versions[0].snap;
+    /* 手語線照後臺的手語影片清單，每檔展覽都一樣 */
+    window.exLines = k => { if (/^demo/.test(k)) return base.exLines(k); const L = base.exLines(k).filter(l => l.key !== 'sign'), l = signs[k]; if (l && l.length && okEx[k] && S.lang === 'zh') L.push({ key: 'sign', kind: 'sign', ids: l }); return L; };
+    window.goSign = n => { const id = signAt[n], k = id && Object.keys(signs).find(q => okEx[q] && signs[q].includes(id)); if (k) { S._full = true; play(id, { type: 'ex', key: k, sg: true }); S.hist = ['home']; return; } base.goSign(''); };
+    window.exVoice = k => { const out = []; guideIds(k).forEach(id => { const x = it(id); if (x.voice !== false) trk(x).forEach(t => { t = t.replace('臺灣', ''); if (!out.includes(t)) out.push(t); }); }); return out; };
+    window.scrHome = SCREENS.home = () => homeHtml(base.scrHome());
+    SCREENS.landing = () => { const h = base.landing(); return homeSnap && !same(homeSnap.landing, homeSeed.landing) ? h.split(A('landing-b.jpg')).join(A(pic(homeSnap.landing))) : h; };
+    /* 後臺新加入的展覽在前臺地圖上還沒有展室，先不放地圖按鈕 */
+    window.scrEx = SCREENS.ex = () => { const h = base.scrEx(); return base.ex[S.ex] ? h : h.replace(/<button class="tealbtn soft exmaplink"[\s\S]*?<\/button>/, ''); };
+    return { okEx, shown };
+  }
+
+  /* 前臺資料都準備好、畫第一個畫面之前呼叫 */
+  window.__PV = function () {
+    const St = window.Store; if (!St || !St.state.auth.session || !St.me().active) return;
+    keep(); const r = apply(); route(r.okEx, r.shown);
+    document.title = (MODE === 'draft' && St.role() !== 'viewer' ? '草稿預覽' : '已上線預覽') + '｜' + document.title;
+    /* 上傳的檔案讀回來後再套一次，圖片、音檔、影片才會是上傳的那一份 */
+    window.addEventListener('store-files', () => {
+      const p = S.player, was = p && ITEMS[p.id]; apply(); render();
+      if (was && ITEMS[p.id] && !same([was.audio, was.sv], [ITEMS[p.id].audio, ITEMS[p.id].sv])) play(p.id, p.ctx);
+    });
+  };
+})();

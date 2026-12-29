@@ -74,7 +74,7 @@
     return maps + rooms + e2;
   }
   docPage('maps', FL, floorsBody, {
-    preview: () => ({ go: 'map:4F', label: '地圖・4F' }),
+    preview: () => ({ go: 'map:4F', label: '地圖・4F', fixed: '平面圖與展室' }),
     files: {
       'fm-file'(f, el) { const k = el.dataset.f; UI.readImage(f).then(m => { const mid = Store.addMedia(m); Object.assign(FL.d.maps[k], { src: Store.imgSrc({ mid }), file: m.name, w: m.w, h: m.h }); App.paint(true); FL.live(); UI.toast(FL.d.maps[k].name + ' 底圖已換成 ' + m.name + '，按「更新」後前臺才會換'); }).catch(e => UI.toast(e.message, { kind: 'error' })); },
       'rm-plan'(f, el) { FL.d.rooms[el.dataset.k].plan = { name: f.name, size: f.size }; App.paint(true); FL.live(); },
@@ -112,7 +112,7 @@
   }
   const others = (exceptId) => [].concat(PL.d.places[PV.floor], PL.d.landmarks[PV.floor] || []).filter(p => p.id !== exceptId).map(p => [p.x, p.y]);
   docPage('places', PL, placesBody, {
-    preview: () => ({ go: 'map:' + PV.floor, label: '地圖・' + PV.floor }),
+    preview: () => ({ go: 'map:' + PV.floor, label: '地圖・' + PV.floor, fixed: '設施' }),
     acts: {
       'pl-floor'(el) { PV.floor = el.value; PV.sel = ''; App.paint(true); },
       'pl-sel'(el) { PV.sel = el.dataset.id; App.paint(true); },
@@ -153,7 +153,7 @@
     return walk + elev + doors;
   }
   docPage('paths', PA, pathsBody, {
-    preview: () => ({ go: 'map:1F', label: '地圖・1F' }),
+    preview: () => ({ go: 'map:1F', label: '地圖・1F', fixed: '路徑' }),
     files: { 'pa-walk'(f, el) { if (!/\.png$/i.test(f.name)) { UI.toast('請選 PNG 檔', { kind: 'error' }); return; } PA.d.walk[el.dataset.f] = { name: f.name, size: UI.fmtSize(f.size) }; App.paint(true); PA.live(); } },
     acts: {
       async 'pa-elev'(el) { const f = el.dataset.f, p = await pickXY(f + ' 電梯口', f, PA.d.elev[f], [], PA.ro()); if (!p) return; PA.d.elev[f] = p; App.paint(true); PA.live(); },
@@ -182,7 +182,7 @@
     return '<div class="split"><div class="split__sticky stack stack--sm">' + UI.mapView(st().maps.site, pins, { sel: siSel, act: 'si-edit' }) + UI.legend([['stop', '出入口'], ['place', '交通與景點']]) + '</div><div>' + table + leave + '</div></div>';
   }
   docPage('site', SI, siteBody, {
-    preview: () => ({ go: 'home:map', label: '地圖' }),
+    preview: () => ({ go: 'home:map', label: '地圖', fixed: '園區資訊' }),
     acts: {
       'si-add'() { pointDialog({ title: '新增園區點位', floor: 'site', types: SITE_T, say: true, others: SI.d.points.map(p => [p.x, p.y]) }, w => { SI.d.points.push({ id: 'site-n' + uid(''), type: w.type, name: w.name, x: w.x, y: w.y, note: w.note, tbd: false, sayIn: w.sayIn, sayOut: w.sayOut }); App.paint(true); SI.live(); UI.toast('已加入「' + w.name + '」，按「更新」後前臺才會出現'); }); },
       'si-edit'(el) {
