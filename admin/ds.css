@@ -255,6 +255,10 @@ h1:focus-visible,main:focus-visible,[tabindex="-1"]:focus-visible{outline:none}
 /* ---------- 6. 表格與列 ---------- */
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .toolbar__grow{flex:1}
+/* 工具列裡帶標籤的下拉選單：標籤放左邊，和同一排的勾選、按鈕對齊 */
+.toolfield{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+.toolfield>label{flex:0 0 auto;font-size:var(--fz-2);font-weight:var(--fw-medium);color:var(--text-2)}
+.toolfield .select select{max-width:420px;text-overflow:ellipsis}
 .tablewrap{overflow-x:auto}
 .table{width:100%;border-collapse:collapse;font-size:var(--fz-2)}
 .table th{height:36px;padding:0 var(--sp-3);text-align:left;font-size:var(--fz-1);font-weight:var(--fw-medium);color:var(--text-2);background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap}
@@ -460,6 +464,11 @@ button.checklist__item:focus-visible{outline-offset:-2px}
 .imgfield__preview{width:200px;height:134px;border-radius:var(--r-2);object-fit:cover;background:var(--n-100)}
 .imgfield__blank{width:200px;height:134px;border-radius:var(--r-2);border:1.5px dashed var(--border-input);background:var(--surface-2);color:var(--text-2);display:grid;place-items:center}
 .imgfield__blank[aria-invalid="true"]{border-color:var(--danger-700);background:var(--danger-50);color:var(--danger-700)}
+/* 一則導覽的多張圖片 */
+.imglist>*+*{margin-top:var(--sp-5);padding-top:var(--sp-5);border-top:1px solid var(--n-100)}
+/* 音檔列與它的逐字稿 */
+.audiorow+.audiorow{border-top:1px solid var(--n-100)}
+.audiotext{margin:0 0 var(--sp-4);padding:var(--sp-4);border-radius:var(--r-2);background:var(--surface-2)}
 
 /* ---------- 14. 地圖選點 ---------- */
 .mappick{display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:var(--sp-4);min-height:0}
@@ -538,6 +547,8 @@ button.mpin:focus-visible{outline:2px solid var(--ink);outline-offset:4px;z-inde
 .legend__item{display:inline-flex;align-items:center;gap:var(--sp-2)}
 .legend .mpin{position:static;display:inline-block;width:10px;height:10px;transform:none;box-shadow:none}
 .legend .mpin--tbd{transform:rotate(45deg)}
+.mapview.is-edit{cursor:crosshair;border-color:var(--brand-500)}
+.mapview .pin--current{z-index:4}
 .mapsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .mapsvg__area{fill:var(--brand-500);fill-opacity:.2;stroke:var(--brand-700);stroke-width:4}
 .mapsvg__dot{fill:var(--gold);stroke:var(--n-0);stroke-width:4}
@@ -561,13 +572,26 @@ button.mpin:focus-visible{outline:2px solid var(--ink);outline-offset:4px;z-inde
 .picklist__item small{display:block;font-size:var(--fz-1);color:var(--text-2)}
 .picklist__item:has(input:checked){background:var(--brand-50)}
 /* 可拖曳排序的列 */
-.handle{display:inline-grid;place-items:center;width:var(--ctl-h-sm);height:var(--ctl-h-sm);border-radius:var(--r-1);color:var(--n-500);cursor:grab}
+.handle{display:inline-grid;vertical-align:middle;place-items:center;width:var(--ctl-h-sm);height:var(--ctl-h-sm);border-radius:var(--r-1);color:var(--n-500);cursor:grab}
 .handle:hover{background:var(--n-100);color:var(--ink)}
 .table tr.is-dragging td{opacity:.45}
 .table tr.is-dropover td{box-shadow:inset 0 var(--pil-m) 0 var(--brand-700)}
+.table tr.is-dropafter td{box-shadow:inset 0 calc(var(--pil-m)*-1) 0 var(--brand-700)}
+.table tr.is-dropin td{background:var(--brand-50);box-shadow:inset 0 calc(var(--pil-m)*-1) 0 var(--brand-700)}
+.handle--off{visibility:hidden}
 .input--xs{width:72px;font-variant-numeric:tabular-nums}
 /* 表格裡要吃掉剩餘寬度的那一欄（名稱欄），其餘欄位照內容寬度 */
 .table th.table__grow{width:100%}
+/* 異動紀錄的操作者：姓名和角色都不折行 */
+.table th.table__who{min-width:13em}
+/* 待處理：每一張表的欄寬都一樣，往下看時對得齊 */
+.table--todo{table-layout:fixed}
+.table--todo th:nth-child(2){width:128px}
+.table--todo th:nth-child(3){width:272px}
+.table--todo th:nth-child(4){width:136px}
+.table--todo td{overflow-wrap:anywhere}
+/* 頁內跳轉的目標：停在頂列下方，標題不被蓋住 */
+.jumpto{scroll-margin-top:calc(var(--top-h) + var(--sp-4))}
 /* 名稱欄放縮圖＋兩行字時（例：路線站點），給最小寬度，窄螢幕也不擠成一字一行 */
 .table th.table__grow--min{min-width:14em}
 /* 只放一兩位數序號的欄位（例：路線站序），不用保留三位數編號的寬度 */
@@ -672,8 +696,12 @@ button.mpin:focus-visible{outline:2px solid var(--ink);outline-offset:4px;z-inde
 .table td .btn{vertical-align:middle}
 /* 勾選欄：表格最左側，只有可以批次處理的人看得到 */
 .table th.table__pick,.table td.table__pick{width:44px;padding-right:0}
-/* 批次操作列：勾選了才出現，夾在卡片標題與表格之間 */
-.bulkbar{display:flex;align-items:center;gap:var(--sp-2);min-height:48px;padding:var(--sp-2) var(--sp-5);background:var(--brand-50);border-bottom:1px solid var(--n-100)}
+/* 批次操作列：勾選了才出現，放在表格後面、黏在視窗底部；不推動列表，捲到哪裡都看得到 */
+.bulkbar{display:flex;align-items:center;gap:var(--sp-2);min-height:48px;padding:var(--sp-2) var(--sp-5);background:var(--brand-50);border-top:1px solid var(--brand-500);border-radius:0 0 var(--r-3) var(--r-3);position:sticky;bottom:0;z-index:10;box-shadow:var(--sh-2)}
+/* 有批次操作列時，提示訊息往上移，不蓋住按鈕 */
+/* 用 Tab 移動時，焦點也不會停在操作列後面 */
+html:has(.page .bulkbar){scroll-padding-bottom:calc(48px + var(--sp-4))}
+body:has(.page .bulkbar) .toasts{bottom:calc(48px + var(--sp-5))}
 .bulkbar__count{font-size:var(--fz-2);font-weight:var(--fw-bold);color:var(--brand-700);margin-right:var(--sp-2)}
 /* 對話框底部、主要按鈕左側的一行說明（例：套用後前臺立即更新） */
 .dialog__note{font-size:var(--fz-1);color:var(--text-2);white-space:nowrap}

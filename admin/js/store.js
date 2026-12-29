@@ -2,7 +2,7 @@
    所有寫入都經過這裡，每個寫入動作同時寫一筆異動紀錄。 */
 (function () {
   'use strict';
-  const KEY = 'nmth-admin-state-v8';
+  const KEY = 'nmth-admin-state-v9';
   const FRONT_URL = 'https://btnart.github.io/nmth-usability-test/b/';
   const SEED_TIME = '2026-12-10T09:00:00+08:00';
   const SYNC_TIME = '2026-12-17T06:00:00+08:00';
@@ -65,7 +65,7 @@
       guides: S.guides.map(g => {
         const snap = {
           name: g.name, text: g.text, tr: {}, unit: g.unit, kind: g.kind, no: g.no, floor: g.floor, zone: g.zone,
-          img: g.img ? { src: g.img, name: g.img.split('/').pop() } : null, alt: g.alt,
+          img: g.img ? { src: g.img, name: g.img.split('/').pop() } : null, alt: g.alt, more: [],
           audio: g.audio, trackText: g.trackText, maint: { on: false, note: '' },
         };
         Object.entries(g.tr).forEach(([l, s]) => { snap.tr[l] = { s, src: srcKey(snap) }; });
@@ -92,7 +92,7 @@
     };
     S.signs.forEach(s => { if (s.pin) st.pins[s.id] = Object.assign({ floor: s.pin.floor, x: s.pin.x, y: s.pin.y }, s.pin.tbd ? { tbd: true } : {}); });
     /* 展覽第 1 版也帶結構（單元、導覽內容順序），還原時才回得去 */
-    st.exhibits.forEach(e => { const g = {}; st.guides.filter(x => x.ex === e.id).forEach(x => { g[x.id] = x.order; }); Object.assign(e.versions[0].snap, { units: clone(e.units), order: g }); });
+    st.exhibits.forEach(e => { const g = {}; st.guides.filter(x => x.ex === e.id).forEach(x => { g[x.id] = x.order; }); Object.assign(e.versions[0].snap, { units: clone(e.units), order: g, place: Object.fromEntries(st.guides.filter(x => x.ex === e.id).map(x => [x.id, x.versions[0].snap.unit || ''])) }); });
     st.docs = seedDocs(S, ver);
     return st;
   }
@@ -147,7 +147,7 @@
   function seedReviews(S) {
     const out = [];
     Object.entries(S.reviews).forEach(([ex, list]) => list.forEach((r, i) => out.push({ id: 'rv-' + ex + '-' + i, ex, who: r[0], date: '2026/' + r[1], stars: r[2] })));
-    out.unshift({ id: 'rv-p1', ex: 'zj', who: '黃＊＊', date: '2026/12/15', stars: 5 }, { id: 'rv-p2', ex: 'perm', who: 'Wu＊＊', date: '2026/12/16', stars: 2 });
+    out.unshift({ id: 'rv-p1', ex: 'zj', who: '黃***', date: '2026/12/15', stars: 5 }, { id: 'rv-p2', ex: 'perm', who: 'Wu***', date: '2026/12/16', stars: 2 });
     return out;
   }
   function seedFeedback() {
@@ -177,7 +177,7 @@
   function reset() { purgeOld(); Object.keys(blobs).forEach(k => { try { URL.revokeObjectURL(blobs[k]); } catch (e) {} delete blobs[k]; }); idb('readwrite', s => s.clear()); const on = state.auth.session, uid = state.uid; state = build(); /* 重設資料不把人登出；身分是重設後不存在的帳號才回登入頁 */ if (on && state.users.some(u => u.id === uid && u.active)) { state.auth.session = true; state.uid = uid; } persist(); emit(); }
 
   /* ---------- 上傳的檔案：存 IndexedDB（localStorage 放不下音檔與影片） ---------- */
-  const IDB = 'nmth-admin-media-v8';
+  const IDB = 'nmth-admin-media-v9';
   let dbp = null;
   const openDb = () => dbp || (dbp = new Promise((ok, no) => {
     if (!window.indexedDB) return no(new Error('no idb'));
@@ -255,25 +255,44 @@
   const unitName = (ex, uid) => { const e = exhibit(ex), u = e && (unitsOf(ex).find(x => x.id === uid) || e.units.find(x => x.id === uid)); return u ? u.name : ''; };
   /* 導覽歸在哪一組：''＝無單元（沒選單元，或單元已經不在）、其他＝單元 id。units 不給就用 unitsOf。
      單元不在時導覽仍記著原本的單元 id，單元還原回來就會回到原單元 */
-  const unitKey = (g, units) => { const u = cur(g).unit || ''; return u && (units || unitsOf(g.ex)).some(x => x.id === u) ? u : ''; };
+  /* 在「導覽結構」拖到別的單元：先記在展覽草稿的 unitOf（{導覽 id:{from,to}}），展覽上架／更新時才寫進導覽內容。
+     from 是拖曳當時導覽自己記的單元；之後有人在導覽編輯頁改了單元，from 對不上，就以編輯頁的為準。
+     unitOf 不給就用展覽最新草稿的 */
+  const draftUnitOf = ex => { const e = exhibit(ex); return (e && cur(e).unitOf) || {}; };
+  const placeOf = (g, unitOf) => { const u = cur(g).unit || '', o = (unitOf || draftUnitOf(g.ex))[g.id]; return o && o.from === u ? o.to : u; };
+  const placeMap = (ex, unitOf) => Object.fromEntries(guidesOf(ex).map(g => [g.id, placeOf(g, unitOf)]));
+  const unitKey = (g, units, unitOf) => { const u = placeOf(g, unitOf); return u && (units || unitsOf(g.ex)).some(x => x.id === u) ? u : ''; };
   const unitLabel = (g, units) => { const k = unitKey(g, units); return k === '' ? ORPHAN : (units || unitsOf(g.ex)).find(x => x.id === k).name; };
   /* 從 units 換成 next 時，會移到「無單元」的導覽（原本有單元、換過去後不在了） */
   /* 線上版本還在這個單元的導覽（已上架的那一版指到 uid） */
-  const liveInUnit = (ex, uid) => guidesOf(ex).filter(g => { const s = g.status === 'published' && liveSnap(g); return s && s.unit === uid; });
+  /* 展覽草稿已經把它拖到別的單元的不算：展覽更新時線上版本會一起換過去 */
+  const liveInUnit = (ex, uid, unitOf) => guidesOf(ex).filter(g => { const s = g.status === 'published' && liveSnap(g), o = (unitOf || {})[g.id]; return s && s.unit === uid && !(o && o.from === (cur(g).unit || '') && o.to !== uid); });
   /* 展覽換成 next 的單元後，線上版本會指到不存在單元的導覽（只看目前線上有、next 沒有的單元） */
-  const liveOrphansAfter = (ex, next) => { const e = exhibit(ex); return e.units.filter(u => !next.some(x => x.id === u.id)).flatMap(u => liveInUnit(ex, u.id).map(g => ({ g, unit: u.name }))); };
-  const orphansAfter = (ex, units, next) => guidesOf(ex).filter(g => { const k = unitKey(g, units); return k && !next.some(x => x.id === k); });
+  const liveOrphansAfter = (ex, next, unitOf) => { const e = exhibit(ex); return e.units.filter(u => !next.some(x => x.id === u.id)).flatMap(u => liveInUnit(ex, u.id, unitOf).map(g => ({ g, unit: u.name }))); };
+  const orphansAfter = (ex, units, next, unitOf, nextOf) => guidesOf(ex).filter(g => unitKey(g, units, unitOf) && !unitKey(g, next, nextOf));
   /* 導覽結構（單元、順序）跟著展覽草稿走：存檔時才寫回展覽與各則導覽內容 */
-  const exStructure = rec => ({ units: clone(rec.units), loose: rec.loose || 0, order: Object.fromEntries(guidesOf(rec.id).map(g => [g.id, g.order])) });
+  const exStructure = rec => ({ units: clone(rec.units), loose: rec.loose || 0, order: Object.fromEntries(guidesOf(rec.id).map(g => [g.id, g.order])), unitOf: {} });
   function applyStructure(rec, snap) {
     if (snap.units) rec.units = clone(snap.units);
     if (snap.loose != null) rec.loose = snap.loose;
     if (snap.order) guidesOf(rec.id).forEach(g => { if (snap.order[g.id] != null) g.order = snap.order[g.id]; });
   }
-  function saveExhibit(id, snap, mode) {
-    const rec = exhibit(id);
+  /* 把草稿裡拖過的單元寫進導覽內容。只換單元，其他還沒上線的修改不會跟著上線：
+     線上版本另存一版換好單元的；有未上線草稿的，草稿再接在後面（保留原本的存檔人與時間，待處理才認得出是誰存的） */
+  function applyPlaces(rec, unitOf, units) {
+    guidesOf(rec.id).forEach(g => {
+      const o = (unitOf || {})[g.id]; if (!o || o.from !== (cur(g).unit || '')) return;
+      const to = units.some(u => u.id === o.to) ? o.to : '', act = '更新展覽時換單元', last = g.versions[g.versions.length - 1], live = g.status === 'published' && liveSnap(g), pending = !live || g.liveV !== last.n;
+      if (live) g.liveV = pushVersion(g, Object.assign({}, live, { unit: to }), act);
+      if (pending) { pushVersion(g, Object.assign({}, last.snap, { unit: to }), act); Object.assign(g.versions[g.versions.length - 1], { by: last.by, role: last.role, at: last.at }); }
+    });
+  }
+  function saveExhibit(id, data, mode) {
+    const rec = exhibit(id), snap = clone(data), moved = snap.unitOf || {};
     /* 存草稿：和上一份草稿比；上架／更新：和目前線上的內容與結構比，記下前臺實際的變化 */
     const before = mode === 'draft' ? Object.assign(exStructure(rec), cur(rec)) : Object.assign({}, lastLiveSnap(rec) || cur(rec), exStructure(rec));
+    before.place = placeMap(id, mode === 'draft' ? cur(rec).unitOf || {} : {}); snap.place = placeMap(id, moved);
+    if (mode !== 'draft') { applyPlaces(rec, moved, snap.units || rec.units); snap.unitOf = {}; }
     const action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿';
     const n = pushVersion(rec, snap, action);
     /* 結構（單元、順序）跟著草稿走：存草稿只記在版本裡，上架／更新才套到前臺 */
@@ -283,9 +302,10 @@
   }
   function unpublishExhibit(id) { const rec = exhibit(id); rec.status = 'unpublished'; markOff(rec); log('下架', '展覽', id, rec.feed.name, [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
   function restoreExhibit(id, n) {
-    const rec = exhibit(id), v = rec.versions.find(x => x.n === n), before = Object.assign(exStructure(rec), cur(rec));
-    const nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版');
-    log('還原版本', '展覽', id, rec.feed.name, diffExhibit(before, v.snap)); commit(); return nn;
+    const rec = exhibit(id), v = rec.versions.find(x => x.n === n), before = Object.assign(exStructure(rec), cur(rec), { place: placeMap(id) });
+    const snap = Object.assign({}, v.snap, { place: placeMap(id, v.snap.unitOf || {}) });
+    const nn = pushVersion(rec, snap, '還原第 ' + n + ' 版');
+    log('還原版本', '展覽', id, rec.feed.name, diffExhibit(before, snap)); commit(); return nn;
   }
   function addExhibit(cid) {
     const c = state.candidates.find(x => x.id === cid); if (!c) return null;
@@ -318,7 +338,7 @@
   function blankGuide(ex, unit) {
     const e = exhibit(ex);
     return { name: { zh: '', en: '', ja: '', ko: '' }, text: { zh: '', en: '', ja: '', ko: '' }, tr: {}, unit: unit || '', kind: 'voice', no: '',
-      floor: e.feed.floor, zone: e.feed.room.replace(/（.*$/, ''), img: null, alt: '', audio: {}, trackText: {}, maint: { on: false, note: '' } };
+      floor: e.feed.floor, zone: e.feed.room.replace(/（.*$/, ''), img: null, alt: '', more: [], audio: {}, trackText: {}, maint: { on: false, note: '' } };
   }
   function findNo(no, exceptId) { return no ? state.guides.find(g => g.id !== exceptId && cur(g).no === no) || null : null; }
   function nextFreeNo(ex) {
@@ -329,6 +349,8 @@
     return String(n).padStart(3, '0');
   }
   /* mode：draft｜publish｜update。id 為空＝新增。回傳紀錄 */
+  /* 導覽自己的單元改過了：展覽草稿裡先前拖曳的那一筆作廢，免得之後改回原單元時又被拖曳紀錄蓋掉 */
+  function dropMove(rec) { const o = draftUnitOf(rec.ex); if (o[rec.id]) delete o[rec.id]; }
   function saveGuide(id, ex, snap, mode) {
     const action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿';
     let rec = id && guide(id), changes;
@@ -340,6 +362,7 @@
     } else {
       const base = mode === 'draft' ? cur(rec) : lastLiveSnap(rec) || blankGuide(rec.ex, snap.unit);
       changes = diffGuide(base, snap, rec.ex);
+      if ((cur(rec).unit || '') !== (snap.unit || '')) dropMove(rec);
       const n = pushVersion(rec, snap, action);
       if (mode !== 'draft') { rec.status = 'published'; rec.liveV = n; if (rec.pubAt == null) rec.pubAt = now(); }
       log(action, '導覽內容', rec.id, guideName(rec), changes);
@@ -358,6 +381,7 @@
   function unpublishGuide(id) { const rec = guide(id); rec.status = 'unpublished'; markOff(rec); log('下架', '導覽內容', id, guideName(rec), [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
   function restoreGuide(id, n) {
     const rec = guide(id), v = rec.versions.find(x => x.n === n), before = cur(rec);
+    if ((before.unit || '') !== (v.snap.unit || '')) dropMove(rec);
     const nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版');
     log('還原版本', '導覽內容', id, guideName(rec), diffGuide(before, v.snap, rec.ex)); commit(); return nn;
   }
@@ -487,24 +511,28 @@
   }
 
   /* ---------- 檢核與「缺什麼」 ---------- */
+  /* 導覽內容的圖片：第一張是主圖（img、alt），其餘放在 more（[{img, alt}]）。altMiss＝缺替代文字的是第幾張（從 0 起算） */
+  const guideImgs = s => [{ img: s.img, alt: s.alt || '' }].concat(s.more || []);
+  const altMiss = s => guideImgs(s).map((x, i) => ((x.alt || '').trim() ? -1 : i)).filter(i => i >= 0);
+  const altField = i => (i ? 'f-alt-' + i : 'f-alt');
   function guideIssues(rec) {
     const s = cur(rec);
     return {
       audio: s.kind === 'voice' && !s.audio.zh,
       tr: FOREIGN.some(l => trState(s, l) !== 'reviewed'),   /* 未建立、AI 待審、待審核、待更新都算缺翻譯（和待處理同一個定義） */
-      alt: !(s.alt || '').trim(),
+      alt: altMiss(s).length > 0,
       pin: !state.pins[rec.id],
     };
   }
   const ISSUE = { audio: '缺音檔', tr: '缺翻譯', alt: '缺替代文字', pin: '位置待確認' };
   /* 上架檢核：must＝沒過不能上架；advice＝提醒，不擋 */
   function guideChecks(snap, id, pendingPin) {
-    const voice = snap.kind === 'voice', dup = findNo(snap.no, id), txt = voice ? '逐字稿' : '介紹文字';
+    const voice = snap.kind === 'voice', dup = findNo(snap.no, id), txt = voice ? '逐字稿' : '介紹文字', noAlt = altMiss(snap), many = (snap.more || []).length > 0;
     const must = [
       { key: 'name', field: 'f-name-zh', label: '名稱', ok: !!snap.name.zh.trim(), todo: '填寫繁體中文名稱' },
       { key: 'text', field: 'f-text-zh', label: '繁體中文' + txt, ok: !!snap.text.zh.trim(), todo: voice ? '填寫逐字稿，聽不到聲音的觀眾才看得到內容' : '填寫介紹文字' },
       { key: 'img', field: 'f-img', label: '圖片', ok: !!snap.img, todo: '上傳一張圖片' },
-      { key: 'alt', field: 'f-alt', label: '圖片替代文字', ok: !!(snap.alt || '').trim(), todo: '描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼' },
+      { key: 'alt', field: altField(noAlt[0] || 0), label: '圖片替代文字', ok: !noAlt.length, todo: (many && noAlt.length ? '第 ' + noAlt.map(i => i + 1).join('、') + ' 張還沒填。' : '') + '描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼' },
     ];
     if (voice) {
       must.push({ key: 'no', field: 'f-no', label: '三位數編號', ok: /^\d{3}$/.test(snap.no) && !dup, todo: dup ? snap.no + ' 已被〈' + guideName(dup) + '〉使用' : '填寫三位數編號' });
@@ -519,7 +547,7 @@
     Object.keys(snap.audio).forEach(k => {
       const t = state.tracks.find(x => x.k === k); if (!t || k === 'zh') return;
       const has = t.ui ? (snap.text[t.ui] || '').trim() : (snap.trackText[k] || '').trim();
-      if (!has) advice.push({ key: 'tt-' + k, field: t.ui ? 'f-text-' + t.ui : 'f-audio-' + k, lang: t.ui || '', label: t.n + '音檔沒有逐字稿', todo: '補上逐字稿，聽不到聲音的觀眾才看得到內容' });
+      if (!has) advice.push({ key: 'tt-' + k, field: t.ui ? 'f-text-' + t.ui : 'f-track-' + k, lang: t.ui || '', label: t.n + '音檔沒有逐字稿', todo: '補上逐字稿，聽不到聲音的觀眾才看得到內容' });
     });
     if (!(pendingPin || (id && state.pins[id]))) advice.push({ key: 'pin', field: 'f-pin', label: '地圖位置待確認', todo: '設定後，觀眾才能在地圖上找到這一則' });
     return { must, advice, ready: must.every(m => m.ok), done: must.filter(m => m.ok).length };
@@ -539,6 +567,8 @@
     add('所屬單元', un(a.unit), un(b.unit));
     add('樓層', a.floor, b.floor); add('展區', a.zone, b.zone);
     add('圖片', fileLabel(a.img), fileLabel(b.img)); add('圖片替代文字', a.alt, b.alt);
+    const am = a.more || [], bm = b.more || [];
+    for (let i = 0; i < Math.max(am.length, bm.length); i++) { const x = am[i] || {}, y = bm[i] || {}, n = '（第 ' + (i + 2) + ' 張）'; add('圖片' + n, fileLabel(x.img), fileLabel(y.img)); add('圖片替代文字' + n, x.alt, y.alt); }
     state.tracks.forEach(t => {
       add('音檔（' + t.n + '）', fileLabel(a.audio[t.k]), fileLabel(b.audio[t.k]));
       if (!t.ui) add('逐字稿（' + t.n + '）', a.trackText[t.k], b.trackText[t.k], true);
@@ -552,6 +582,12 @@
     add('補充資料', a.extras.map(x => x.name).join('、'), b.extras.map(x => x.name).join('、'));
     if (a.units && b.units) add('單元', a.units.map(u => u.name).join('、'), b.units.map(u => u.name).join('、'));
     if (a.units && b.units && a.loose != null && b.loose != null && a.loose !== b.loose) { const at = (o) => (o.loose >= o.units.length ? (o.units.length ? '所有單元後面' : '') : '「' + o.units[o.loose].name + '」前面'); add('「' + ORPHAN + '」的位置', at(a), at(b)); }
+    if (a.place && b.place && a.units && b.units) {
+      /* 換單元：只列兩邊都有的導覽；單元改名不算 */
+      const at = (o, id) => o.units.find(u => u.id === o.place[id]), nm = u => (u ? u.name : ORPHAN);
+      const mv = Object.keys(b.place).filter(id => guide(id) && a.place[id] != null && (at(a, id) || {}).id !== (at(b, id) || {}).id);
+      if (mv.length) out.push({ label: '導覽所屬單元', before: mv.map(id => guideName(guide(id)) + '：' + nm(at(a, id))).join('\n'), after: mv.map(id => guideName(guide(id)) + '：' + nm(at(b, id))).join('\n'), long: true });
+    }
     if (a.order && b.order) {
       /* 只比兩邊都有的導覽：舊版本沒有的新導覽不算順序變動 */
       const both = id => guide(id) && a.order[id] != null && b.order[id] != null;
@@ -641,7 +677,7 @@
       if (!rec) {
         rec = { id: 'n' + (state.seq++), ex, order: Math.max(-1, ...guidesOf(ex).map(g => g.order)) + 1, role: '', status: 'draft', liveV: null, versions: [{ n: 1, at: now(), by: me().name, role: me().role, action: '批次匯入', snap: clone(p.snap) }] };
         state.guides.push(rec); added.push(guideName(rec));
-      } else { pushVersion(rec, p.snap, '批次匯入'); changed.push(guideName(rec)); }
+      } else { if (p.toUnit || (cur(rec).unit || '') !== (p.snap.unit || '')) dropMove(rec); pushVersion(rec, p.snap, '批次匯入'); changed.push(guideName(rec)); }
     });
     const ch = [];
     if (added.length) ch.push({ label: '新增 ' + added.length + ' 則（草稿）', before: '', after: added.join('、') });
@@ -677,7 +713,7 @@
     me, role, can, exhibitsVisible, adminContact,
     cur, curV, liveSnap, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
-    exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
+    exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, draftUnitOf, placeOf, guideImgs, altMiss, altField, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
     guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
     trState, pin, setPin, pinTbd, guideIssues, guideChecks,
     COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem, moveItem,

@@ -19,8 +19,8 @@
   /* =====================================================================
      會員
      ===================================================================== */
-  /* Email 遮罩：檢視者看到的與匯出的都遮起來，寫法和會員頁一致（前 4 個字＋＊＊＊） */
-  const showEmail = e => (!e ? '' : Store.role() === 'viewer' ? e.replace(/^([^@]{1,4})[^@]*(@.*)$/, '$1＊＊＊$2') : e);
+  /* Email 遮罩：檢視者看到的與匯出的都遮起來，寫法和會員頁一致（前 4 個字＋***） */
+  const showEmail = e => (!e ? '' : Store.role() === 'viewer' ? e.replace(/^([^@]{1,4})[^@]*(@.*)$/, '$1***$2') : e);
   const METHOD = { google: 'Google', apple: 'Apple', line: 'LINE', email: 'Email' };
   const MB = { q: '', method: '', status: '' };
   function mbRows() {
@@ -141,9 +141,9 @@
     route: /^feedback$/, nav: 'feedback',
     enter(ctx) { FB.target = ctx.query.id || ''; if (FB.target && st().feedback.some(f => f.id === FB.target)) { FB.read = 'all'; FB.type = ''; FB.q = ''; FB.open[FB.target] = true; revealRow(FB.target); } },
     render() {
-      const all = st().feedback, unread = all.filter(f => !f.read).length, base = all.filter(f => FB.read === 'all' || (FB.read === 'unread' ? !f.read : f.read));
+      const all = st().feedback, unread = all.filter(f => !f.read).length, nq = (l, n) => l + '（' + n + '）', base = all.filter(f => FB.read === 'all' || (FB.read === 'unread' ? !f.read : f.read));
       return '<div class="page">' + listHead('會員與回饋', '意見回饋', (Store.can('edit') ? btn('回饋類型選項', { variant: 'ghost', icon: 'sliders', act: 'fb-types' }) : '') + btn('匯出 CSV', { variant: 'primary', icon: 'download', act: 'fb-csv' })) + roNote() +
-        '<div class="toolbar">' + UI.seg('fb-r', [['unread', '未讀（' + unread + '）'], ['read', '已讀'], ['all', '全部']], FB.read, { label: '已讀狀態', act: 'fb-read-f' }) +
+        '<div class="toolbar">' + UI.seg('fb-r', [['unread', nq('未讀', unread)], ['read', nq('已讀', all.length - unread)], ['all', nq('全部', all.length)]], FB.read, { label: '已讀狀態', act: 'fb-read-f' }) +
         '<div class="row" role="group" aria-label="依類型篩選">' + st().feedbackTypes.map(t => chip(t, FB.type === t, { act: 'fb-type', data: { t }, n: base.filter(f => f.type === t).length })).join('') + '</div>' +
         '<span class="toolbar__grow"></span>' + UI.search({ id: 'fb-q', label: '搜尋回饋', value: FB.q, placeholder: '搜尋內容或 Email', act: 'fb-q' }) + '</div>' +
         '<div class="card"><div class="tablewrap"><table class="table"><caption class="sr-only">意見回饋</caption><thead><tr><th scope="col"><span class="sr-only">展開</span></th><th scope="col" class="table__grow">內容</th><th scope="col">類型</th><th scope="col">送出時間</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody id="fb-body">' + fbRows() + '</tbody></table></div>' +
@@ -184,17 +184,27 @@
     Store.log('匯出', '導覽內容', ex, e.feed.name, [{ label: '筆數', before: '', after: list.length + ' 則' }]);
     UI.toast('已下載 ' + list.length + ' 則導覽內容的 CSV');
   }
+  /* 範本：和匯出同一種格式，新展覽也能下載。說明列與範例列的識別碼是「說明」「範例」，匯入時會略過，留著也不會出錯 */
+  const SKIP = ['說明', '範例'];
+  function templateCsv(ex) {
+    const e = Store.exhibit(ex), us = Store.unitsOf(ex), tr = '可以空白，匯入後再用 AI 翻譯或補上';
+    const how = { no: '語音導覽填三位數字，不能和別則重複；文字導覽留空白', 'name.zh': '必填。新增的導覽，識別碼留空白；「說明」和「範例」這兩列匯入時會略過，不用刪', 'name.en': tr, 'name.ja': tr, 'name.ko': tr, kind: '填「語音」或「文字」', unit: us.length ? '填單元名稱：' + us.map(u => u.name).join('、') + '。不分單元就填「' + Store.ORPHAN + '」' : '這檔展覽沒有單元，填「' + Store.ORPHAN + '」', floor: '填 1F、2F 或 4F', zone: '可以空白', alt: '描述圖片裡有什麼。圖片與音檔匯入後在編輯頁上傳', 'text.zh': '語音導覽填逐字稿，文字導覽填介紹文字', 'text.en': tr, 'text.ja': tr, 'text.ko': tr, status: '不用填，匯入後都是草稿' };
+    const demo = { id: '範例', no: '901', 'name.zh': '導覽名稱', kind: '語音', unit: us.length ? us[0].name : Store.ORPHAN, floor: '2F', zone: '展區名稱', alt: '木製神像的正面照片', 'text.zh': '音檔唸的內容。' };
+    UI.downloadCsv(e.feed.name.split('：')[0] + '_導覽內容範本.csv', [COLS.map(c => c[1]), COLS.map(([k]) => (k === 'id' ? '說明' : how[k])), COLS.map(([k]) => demo[k] || '')]);
+    UI.toast('已下載範本。從第 4 列開始填，存成 CSV 再匯入');
+  }
   /* 解析並比對：回傳 {plan, rows:[{name, kind:'add'|'upd'|'same', changes}], errors, warns} */
   function analyze(ex, text, draftUnits) {
     const e = Store.exhibit(ex), data = UI.parseCsv(text), errors = [], warns = [], plan = [], rows = [];
     if (!data.length) return { errors: ['檔案是空的。'], warns, plan, rows };
     const head = data[0].map(h => h.trim()), idx = {};
     head.forEach((h, i) => { const c = COLS.find(x => x[1] === h || x[0] === h); if (c) idx[c[0]] = i; else if (h) warns.push('不認得的欄位「' + h + '」，這一欄會略過。'); });
-    if (idx.id == null || idx['name.zh'] == null) return { errors: ['第 1 列要有「識別碼」和「名稱（繁體中文）」兩欄。請用「匯出 CSV」下載的檔案修改。'], warns, plan, rows };
+    if (idx.id == null || idx['name.zh'] == null) return { errors: ['第 1 列要有「識別碼」和「名稱（繁體中文）」兩欄。請用「下載範本」或「匯出 CSV」的檔案填寫。'], warns, plan, rows };
     /* 單元以展覽最新的草稿為準；「無單元」是保留字（舊檔的「不分單元」「未分單元」也認）：原本就在無單元群組的維持原樣。draftUnits＝編輯頁上還沒存檔的單元 */
     const seenNo = {}, units = { '': '', [Store.ORPHAN]: '', 不分單元: '', 未分單元: '' }; Store.unitsOf(ex).forEach(u => { units[u.name] = u.id; });
     data.slice(1).forEach((r, i) => {
       const line = i + 2, val = k => (idx[k] == null ? null : (r[idx[k]] || '').trim()), id = val('id');
+      if (SKIP.includes(id)) { if (id === '範例') warns.push('第 ' + line + ' 列的識別碼是「範例」，這一列會略過。要匯入這一列，請把識別碼清空。'); return; }
       const rec = id ? Store.guide(id) : null;
       if (id && (!rec || rec.ex !== ex)) { errors.push('第 ' + line + ' 列：識別碼「' + id + '」不是這檔展覽的導覽內容。'); return; }
       const before = rec ? Store.cur(rec) : Store.blankGuide(ex, ''), snap = Store.clone(before), lab = [];
@@ -205,10 +215,10 @@
       });
       const kind = val('kind');
       if (kind != null && kind !== '') { const kk = Object.keys(KIND).find(x => KIND[x] === kind); if (!kk) { errors.push('第 ' + line + ' 列：導覽類型要填「語音」或「文字」，現在是「' + kind + '」。'); return; } if (snap.kind !== kk) { lab.push({ label: '導覽類型', before: KIND[snap.kind], after: kind }); snap.kind = kk; } }
-      let un = val('unit');
-      if (un != null && units[un] === '' && rec && Store.unitKey(rec) === '') { /* 維持原樣：單元已經不在的導覽仍記著原本的單元 */ }
+      let un = val('unit'), toUnit = false;
+      if (un != null && rec && units[un] === Store.unitKey(rec)) { /* 維持原樣：單元已經不在的導覽仍記著原本的單元；展覽草稿裡拖過單元的也以草稿為準 */ }
       else if (un != null) {
-        if (!(un in units)) { errors.push('第 ' + line + ' 列：' + ((draftUnits || []).some(u => u.name === un) ? '「' + un + '」這個單元還沒存檔，請先存草稿再匯入。' : '這檔展覽沒有「' + un + '」這個單元。')); return; } if ((snap.unit || '') !== units[un]) { lab.push({ label: '所屬單元', before: snap.unit ? Store.unitName(ex, snap.unit) || Store.ORPHAN : Store.ORPHAN, after: units[un] ? un : Store.ORPHAN }); snap.unit = units[un]; } }
+        if (!(un in units)) { errors.push('第 ' + line + ' 列：' + ((draftUnits || []).some(u => u.name === un) ? '「' + un + '」這個單元還沒存檔，請先存草稿再匯入。' : '這檔展覽沒有「' + un + '」這個單元。')); return; } if (!rec ? units[un] !== '' : true) { toUnit = true; lab.push({ label: '所屬單元', before: rec ? Store.unitLabel(rec) : Store.ORPHAN, after: units[un] ? un : Store.ORPHAN }); snap.unit = units[un]; } }
       const fl = val('floor');
       if (fl != null && fl !== '') { if (!/^(1F|2F|4F)$/.test(fl)) { errors.push('第 ' + line + ' 列：樓層要填 1F、2F 或 4F。'); return; } if (snap.floor !== fl) { lab.push({ label: '樓層', before: snap.floor, after: fl }); snap.floor = fl; } }
       const no = val('no');
@@ -225,13 +235,13 @@
         if (!has) delete snap.tr[l]; else if (was || !snap.tr[l]) snap.tr[l] = { s: 'draft', src: Store.srcKey(snap) }; });
       const name = snap.name.zh || before.name.zh;
       if (!rec) { plan.push({ id: null, snap }); rows.push({ name, kind: 'add', changes: lab }); }
-      else if (lab.length) { plan.push({ id: rec.id, snap }); rows.push({ name, kind: 'upd', changes: lab }); }
+      else if (lab.length) { plan.push({ id: rec.id, snap, toUnit }); rows.push({ name, kind: 'upd', changes: lab }); }
       else rows.push({ name, kind: 'same', changes: [] });
     });
     return { plan, rows, errors, warns };
   }
   function importFile(file, ex, draftUnits) {
-    if (!/\.csv$/i.test(file.name) && !/csv|text\/plain/.test(file.type)) { UI.toast('請選 CSV 檔（用「匯出 CSV」下載的檔案修改）', { kind: 'error' }); return; }
+    if (!/\.csv$/i.test(file.name) && !/csv|text\/plain/.test(file.type)) { UI.toast('請選 CSV 檔（用「下載範本」或「匯出 CSV」的檔案填寫）', { kind: 'error' }); return; }
     const fr = new FileReader();
     fr.onload = () => {
       const A = analyze(ex, String(fr.result), draftUnits), add = A.rows.filter(r => r.kind === 'add'), upd = A.rows.filter(r => r.kind === 'upd'), same = A.rows.filter(r => r.kind === 'same');
@@ -243,12 +253,12 @@
         body: (A.errors.length ? UI.notice({ kind: 'error', title: '有 ' + A.errors.length + ' 個錯誤，修正後再選一次檔案', list: A.errors.slice(0, 12).map(t => ({ text: t })).concat(A.errors.length > 12 ? [{ text: '還有 ' + (A.errors.length - 12) + ' 個…' }] : []) }) : '') +
           (A.warns.length ? UI.notice({ kind: 'warn', list: A.warns.map(t => ({ text: t })) }) : '') +
           '<div class="stats">' + UI.stat('新增', add.length + ' 則', '') + UI.stat('修改', upd.length + ' 則', upd.reduce((n, r) => n + r.changes.length, 0) + ' 個欄位') + UI.stat('沒有變動', same.length + ' 則', '') + '</div>' +
-          (A.errors.length ? '' : ok ? '<p>確認後會存成草稿，觀眾看到的內容不變；' + (Store.can('publish') ? '逐則看過再按「上架」或「更新」。' : '內容管理者會在待處理逐則看過再上架或更新。') + '</p>' : '<p>檔案裡的內容和目前一樣，沒有要匯入的東西。</p>') + (A.errors.length ? '' : table),
+          (A.errors.length ? '' : ok ? '<p>確認後會存成草稿，觀眾看到的內容不變；' + (Store.can('publish') ? '逐則看過再按「上架」或「更新」。' : '內容管理者會在待處理逐則看過再上架或更新。') + '</p>' : '<p>' + (A.rows.length ? '檔案裡的內容和目前一樣，沒有要匯入的東西。' : '檔案裡還沒有填導覽內容，從說明和範例的下一列開始填。') + '</p>') + (A.errors.length ? '' : table),
         foot: btn(ok ? '取消' : '關閉', { act: 'dlg-close' }) + (ok ? btn('匯入 ' + A.plan.length + ' 則成草稿', { variant: 'primary', act: 'ok' }) : ''),
         onAct(a, el, c) { if (a !== 'ok') return; const r = Store.importGuides(ex, A.plan, file.name); c.close(); App.paint(true); UI.toast('已匯入：新增 ' + r.add + ' 則、修改 ' + r.upd + ' 則，都是草稿'); } });
     };
     fr.onerror = () => UI.toast('這個檔案讀不出來，請換一個檔案', { kind: 'error' });
     fr.readAsText(file, 'utf-8');
   }
-  window.BATCH = { exportCsv, importFile, analyze };
+  window.BATCH = { exportCsv, templateCsv, importFile, analyze };
 })();

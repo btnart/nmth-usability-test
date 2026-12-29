@@ -334,7 +334,7 @@
     if (Q.tab === 'labels') {
       const ex = Q.ex && exs.some(e => e.id === Q.ex) ? Q.ex : (exs.find(e => e.id === 'zj') || exs[0]).id; Q.ex = ex;
       const items = labelItems(ex, Q.all), made = Q.made[ex], name = Store.exhibit(ex).feed.name, hidden = labelItems(ex, true).length - labelItems(ex).length;
-      return '<div class="toolbar">' + field('展覽', select({ id: 'qr-ex', value: ex, act: 'qr-ex', label: '展覽', options: exs.map(e => [e.id, e.feed.name]) }), { id: 'qr-ex' }) +
+      return '<div class="toolbar"><div class="toolfield"><label for="qr-ex">展覽</label>' + select({ id: 'qr-ex', value: ex, act: 'qr-ex', options: exs.map(e => [e.id, e.feed.name]) }) + '</div>' +
         (hidden ? UI.check('包含未上架（' + hidden + ' 則）', Q.all, { act: 'qr-all' }) : '') +
         '<span class="toolbar__grow"></span>' + (made ? btn('整批下載 ZIP（' + items.length + ' 張）', { icon: 'download', act: 'qr-zip', busy: Q.zip, disabled: !items.length }) : '') + '</div>' +
         (!made ? '<div class="card">' + UI.empty({ icon: 'qr', title: name + '：' + items.length + ' 則' + (Q.all ? '' : '已上架的') + '語音導覽有編號', desc: '每則一張展籤 QR Code，觀眾掃了直接開始聽那一則。文字導覽與手語影片沒有編號，請用展場入口的 QR Code。', action: items.length ? btn('產生全部展籤 QR Code', { variant: 'primary', icon: 'qr', act: 'qr-make' }) : '' }) + '</div>'

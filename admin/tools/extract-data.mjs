@@ -164,7 +164,7 @@ const SEED = {
   places: Object.fromEntries(Object.entries(F.PLACES).map(([k, list]) => [k, list.map(p => {
     if (typeof p[4] !== 'string' || !/（[^（）]*待館方確認）/.test(p[4])) return p;
     return [p[0], p[1], p[2], p[3], p[4].replace(/（[^（）]*待館方確認）/g, ''), true];
-  })])), reviews: Object.fromEntries(Object.entries(F.REVIEWS).map(([k, r]) => [k, r.list])),
+  })])), reviews: Object.fromEntries(Object.entries(F.REVIEWS).map(([k, r]) => [k, r.list.map(x => [x[0].replace(/\uFF0A+/g, '***')].concat(x.slice(1)))])),
 };
 
 /* ---- 介面固定文字：從前臺翻譯字典取英日韓（沒有的就留空，後臺顯示「未建立」） ---- */
@@ -242,13 +242,13 @@ const ADMIN = {
   feedbackTypes: ['導覽內容意見', '操作問題', '無障礙服務', '其他'],
   loginMethods: { google: true, apple: true, line: true, email: true },
   members: [
-    { id: 'm1', who: 'chen＊＊＊@gmail.com', method: 'google', joined: '2026-11-02', last: '2026-12-16T15:40:00+08:00', active: true, fav: ['mz1', 'g05', 'g12'], hist: [['mz1', 100], ['mz2', 60], ['g05', 100]], notes: ['媽祖的冠冕和前臺圖片不一樣，回家再查。'] },
-    { id: 'm2', who: 'lin＊＊＊@icloud.com', method: 'apple', joined: '2026-11-10', last: '2026-12-15T10:12:00+08:00', active: true, fav: ['g20'], hist: [['g20', 100], ['g21', 35]], notes: [] },
-    { id: 'm3', who: 'LINE 使用者 Wu＊＊', method: 'line', joined: '2026-11-18', last: '2026-12-14T13:30:00+08:00', active: true, fav: [], hist: [['gall', 100]], notes: [] },
-    { id: 'm4', who: 'huang＊＊＊@yahoo.com.tw', method: 'email', joined: '2026-11-21', last: '2026-12-10T11:00:00+08:00', active: true, fav: ['g03', 'g04'], hist: [['g03', 100], ['g04', 100], ['g06', 20]], notes: ['帶小孩來可以先聽這兩則。'] },
-    { id: 'm5', who: 'tsai＊＊＊@gmail.com', method: 'google', joined: '2026-11-25', last: '2026-12-01T16:45:00+08:00', active: true, fav: [], hist: [], notes: [] },
-    { id: 'm6', who: 'spam＊＊＊@mail.ru', method: 'email', joined: '2026-12-03', last: '2026-12-03T02:11:00+08:00', active: false, fav: [], hist: [], notes: [] },
-    { id: 'm7', who: 'LINE 使用者 陳＊＊', method: 'line', joined: '2026-12-08', last: '2026-12-16T09:58:00+08:00', active: true, fav: ['bd1'], hist: [['bd1', 80]], notes: [] },
+    { id: 'm1', who: 'chen***@gmail.com', method: 'google', joined: '2026-11-02', last: '2026-12-16T15:40:00+08:00', active: true, fav: ['mz1', 'g05', 'g12'], hist: [['mz1', 100], ['mz2', 60], ['g05', 100]], notes: ['媽祖的冠冕和前臺圖片不一樣，回家再查。'] },
+    { id: 'm2', who: 'lin***@icloud.com', method: 'apple', joined: '2026-11-10', last: '2026-12-15T10:12:00+08:00', active: true, fav: ['g20'], hist: [['g20', 100], ['g21', 35]], notes: [] },
+    { id: 'm3', who: 'LINE 使用者 Wu***', method: 'line', joined: '2026-11-18', last: '2026-12-14T13:30:00+08:00', active: true, fav: [], hist: [['gall', 100]], notes: [] },
+    { id: 'm4', who: 'huang***@yahoo.com.tw', method: 'email', joined: '2026-11-21', last: '2026-12-10T11:00:00+08:00', active: true, fav: ['g03', 'g04'], hist: [['g03', 100], ['g04', 100], ['g06', 20]], notes: ['帶小孩來可以先聽這兩則。'] },
+    { id: 'm5', who: 'tsai***@gmail.com', method: 'google', joined: '2026-11-25', last: '2026-12-01T16:45:00+08:00', active: true, fav: [], hist: [], notes: [] },
+    { id: 'm6', who: 'spam***@mail.ru', method: 'email', joined: '2026-12-03', last: '2026-12-03T02:11:00+08:00', active: false, fav: [], hist: [], notes: [] },
+    { id: 'm7', who: 'LINE 使用者 陳***', method: 'line', joined: '2026-12-08', last: '2026-12-16T09:58:00+08:00', active: true, fav: ['bd1'], hist: [['bd1', 80]], notes: [] },
   ],
   platform: { param: 'from=platform', bar: true, barText: '返回智慧服務平臺', back: 'https://service.nmth.gov.tw/' },
   ga4: { on: true, id: 'G-7NMTH2026Q', events: [['page_view', '開啟頁面'], ['guide_play', '開始播放導覽'], ['guide_complete', '導覽聽完'], ['number_input', '輸入三位數編號'], ['qr_scan', '掃 QR Code 進入'], ['sign_play', '播放手語影片'], ['map_route', '使用帶我去'], ['review_submit', '送出評分'], ['feedback_submit', '送出意見回饋']] },
@@ -279,10 +279,10 @@ const ADMIN = {
     { id: 't2', title: '新增一則語音導覽並上架', dur: 210, pages: ['exhibits', 'exhibit', 'guide'], steps: ['展覽列表選一檔展覽，按「新增導覽內容」', '填名稱、三位數編號、圖片與替代文字、逐字稿、中文音檔', '先存草稿；右側檢核都打勾後按「上架」（內容編輯沒有上架鈕，存好的草稿會出現在內容管理者的待處理）'] },
     { id: 't3', title: '補外文：AI 翻譯與審核', dur: 150, pages: ['guide', 'routes', 'route', 'pre', 'faq', 'i18n'], steps: ['切到外文分頁，左邊是繁體中文對照', '按「AI 翻譯」產生草稿，看過、改好', '按「標為已審核」，再按「更新」'] },
     { id: 't4', title: '換音檔、看版本與還原', dur: 120, pages: ['guide'], steps: ['在音檔那一列按「更換」', '存檔後版本加一，在「版本紀錄」可以和前一版比對', '還原舊版會存成新的草稿，按「更新」才上線'] },
-    { id: 't5', title: '在地圖上設定位置', dur: 100, pages: ['pins', 'guide', 'sign', 'route'], steps: ['導覽點位頁篩出「位置待確認」', '在清單選一筆，按「在地圖上指定」', '點地圖、拖圓點或輸入座標，按「套用位置」'] },
+    { id: 't5', title: '在地圖上設定位置', dur: 100, pages: ['pins', 'guide', 'sign', 'route'], steps: ['導覽點位頁篩出「位置待確認」', '在地圖或清單選一筆', '直接在這一頁點地圖、拖圓點或輸入座標，按「套用位置」'] },
     { id: 't6', title: '產生與下載 QR Code', dur: 90, pages: ['qr'], steps: ['選展覽，按「產生全部展籤 QR Code」', '單張下載 PNG 或 SVG，或整批下載 ZIP', '改了編號，QR Code 會跟著換，記得先更新導覽內容再印'] },
     { id: 't7', title: '查看展覽評分與處理意見回饋', dur: 95, pages: ['reviews', 'feedback', 'members'], steps: ['展覽評分選展覽，看平均星等、評分人數與星等分布', '意見回饋看完按「標記已讀」', '需要整理時，篩選後匯出 CSV'] },
-    { id: 't8', title: '批次匯入匯出導覽內容', dur: 140, pages: ['exhibit'], steps: ['展覽編輯頁按「匯出 CSV」，用試算表修改', '按「匯入 CSV」選檔，先看會新增與修改哪些欄位', '確認後寫成草稿，逐則檢查再更新'] },
+    { id: 't8', title: '批次匯入匯出導覽內容', dur: 140, pages: ['exhibit'], steps: ['展覽編輯頁按「匯出 CSV」修改現有的導覽；新展覽按「下載範本」，用試算表填寫', '按「匯入 CSV」選檔，先看會新增與修改哪些欄位', '確認後寫成草稿，逐則檢查再更新'] },
     { id: 't9', title: '新增帳號與指定負責展覽', dur: 110, pages: ['accounts', 'audit'], steps: ['帳號與權限按「新增帳號」', '選角色；內容編輯要勾負責的展覽', '異動紀錄查得到誰在什麼時候做了什麼'] },
     { id: 't10', title: '看統計與匯出報表', dur: 85, pages: ['stats', 'usage'], steps: ['選期間與語言，數字會跟著變', '按「匯出 CSV」下載每日數字', '按「列印」可以印出或存成 PDF'] },
     { id: 't11', title: '首頁區塊與參觀資訊', dur: 120, pages: ['home', 'hours', 'events', 'pre'], steps: ['首頁管理可以開關區塊、拖曳排序', '開館時間與今日活動來自官網，按「重新同步」取最新', '公告切換後馬上生效'] },

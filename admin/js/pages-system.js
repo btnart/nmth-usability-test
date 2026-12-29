@@ -43,7 +43,7 @@
   /* =====================================================================
      後臺登入（F15）：獨立版面
      ===================================================================== */
-  const LG = { id: '', err: '', left: 0, showPw: false, timer: null, info: null };
+  const LG = { id: '', lockedId: '', err: '', left: 0, showPw: false, timer: null, info: null };
   const fmtLeft = ms => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ' 分 ' + p2(s % 60) + ' 秒'; };
   function lgMsg() {
     const who = Store.adminContact(), sec = st().security;
@@ -57,18 +57,20 @@
     if (LG.err === 'off') return UI.notice({ kind: 'error', id: 'lg-msg', title: '這個帳號已停用', text: '需要使用請洽系統管理員 ' + who + '。' });
     return '';
   }
+  const lgKey = v => (v || '').trim().toLowerCase();
   function stopTimer() { if (LG.timer) { clearInterval(LG.timer); LG.timer = null; } }
   function startTimer() {
     stopTimer();
     LG.timer = setInterval(() => {
       if (App.ctx.id !== 'login') return stopTimer();
-      LG.left = Store.lockLeft(LG.id.trim().toLowerCase()); App.patch('lg-msgbox', lgMsg());
+      /* 倒數只看被鎖的那個帳號，不看輸入框現在打了什麼 */
+      LG.left = Store.lockLeft(LG.lockedId); App.patch('lg-msgbox', lgMsg());
       if (!LG.left) stopTimer();
     }, 1000);
   }
   App.page('login', {
     route: /^login$/, nav: 'login', title: () => '後臺登入',
-    enter() { LG.err = ''; LG.showPw = false; stopTimer(); },
+    enter() { LG.err = ''; LG.lockedId = ''; LG.showPw = false; stopTimer(); },
     exit() { stopTimer(); },
     render() {
       const a = st().auth, me = Store.me(), wrong = LG.err === 'bad' || LG.err === 'empty';
@@ -76,28 +78,36 @@
         '<div class="login__brand"><span class="side__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>臺史博導覽後臺</span></div>' +
         '<h1 class="login__title">後臺登入</h1><p class="login__desc">' + (a.session ? '目前登入的是' + esc(me.name) + '（' + esc(Store.ROLES[me.role].name) + '）。登入其他帳號會換成那個身分。 <a href="#/todo">回到待處理</a>' : '這是示範原型，請用示範帳號登入。') + '</p>' +
         '<form class="login__form" id="login-form" novalidate><div id="lg-msgbox">' + lgMsg() + '</div>' +
-        field('示範帳號', input({ id: 'lg-id', value: LG.id, error: wrong && LG.err === 'empty' && !LG.id.trim(), attrs: { autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' } }), { id: 'lg-id' }) +
+        field('示範帳號', input({ id: 'lg-id', value: LG.id, error: wrong && LG.err === 'empty' && !LG.id.trim(), attrs: { 'data-input': 'lg-id', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' } }), { id: 'lg-id' }) +
         field('密碼', UI.pwField({ id: 'lg-pw', show: LG.showPw, value: '', error: wrong, act: 'lg-show', attrs: { autocomplete: 'current-password' } }), { id: 'lg-pw' }) +
         '<button type="submit" class="btn btn--primary login__submit">登入</button></form>' +
         '<p class="login__hint">示範帳號與密碼寫在交付說明裡，每個角色一組。</p></div>' +
         '<p class="login__demo"><span>示範情境：目前從' + (a.net === 'out' ? '館外' : '館內') + '網路連線</span><button type="button" class="linkbtn" data-act="lg-net">改成從' + (a.net === 'out' ? '館內' : '館外') + '連線</button></p></div></div>';
     },
     acts: {
+      /* 鎖定訊息只屬於被鎖的帳號：改打別的帳號就收掉，打回來且還在鎖定才再顯示 */
+      'lg-id'(el) {
+        LG.id = el.value; if (!LG.lockedId) return;
+        const left = lgKey(el.value) === LG.lockedId ? Store.lockLeft(LG.lockedId) : 0, was = LG.err;
+        if (!left && was !== 'locked') return;
+        LG.err = left ? 'locked' : ''; LG.left = left; if (was === LG.err) return;
+        App.patch('lg-msgbox', lgMsg()); if (left) startTimer(); else stopTimer();
+      },
       'lg-show'() { const pw = document.getElementById('lg-pw').value; LG.id = document.getElementById('lg-id').value; LG.showPw = !LG.showPw; App.paint(true); const el = document.getElementById('lg-pw'); el.value = pw; document.querySelector('[data-act="lg-show"]').focus(); },
-      'lg-net'() { LG.id = document.getElementById('lg-id').value; Store.setNet(st().auth.net === 'out' ? 'in' : 'out'); LG.err = ''; App.paint(true); document.querySelector('[data-act="lg-net"]').focus(); },
+      'lg-net'() { LG.id = document.getElementById('lg-id').value; Store.setNet(st().auth.net === 'out' ? 'in' : 'out'); LG.err = ''; LG.lockedId = ''; stopTimer(); App.paint(true); document.querySelector('[data-act="lg-net"]').focus(); },
     },
   });
   document.addEventListener('submit', e => {
     if (e.target.id !== 'login-form') return;
     e.preventDefault();
     const id = document.getElementById('lg-id').value, pw = document.getElementById('lg-pw').value;
-    LG.id = id;
+    LG.id = id; stopTimer();
     if (!id.trim() || !pw) { LG.err = 'empty'; App.paint(true); document.getElementById(!id.trim() ? 'lg-id' : 'lg-pw').focus(); return; }
     const r = Store.login(id, pw);
     if (r.ok) { LG.err = ''; LG.id = ''; stopTimer(); App.go('todo', { force: true }); UI.toast('歡迎，' + Store.me().name + '（' + Store.ROLES[Store.role()].name + '）'); return; }
     LG.err = r.err; LG.info = r; LG.left = r.left || 0;
     App.paint(true);
-    if (r.err === 'locked') startTimer();
+    if (r.err === 'locked') { LG.lockedId = lgKey(id); startTimer(); }
     if (r.err === 'bad') document.getElementById('lg-pw').focus(); else { const m = document.getElementById('lg-msg'); if (m) m.focus(); }
   });
 
@@ -299,7 +309,7 @@
   }
   function auTable() {
     const list = auList();
-    return '<div class="card"><div class="card__head"><h2 class="card__title">紀錄</h2><span class="card__meta" role="status">' + list.length + ' 筆' + (list.length > AU.limit ? '・顯示前 ' + AU.limit + ' 筆' : '') + '</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">異動紀錄</caption><thead><tr><th scope="col">時間</th><th scope="col">操作者</th><th scope="col">來源</th><th scope="col">動作</th><th scope="col" class="table__grow">對象</th><th scope="col"><span class="sr-only">異動內容</span></th></tr></thead><tbody>' + auRows(list) + '</tbody></table></div></div>' +
+    return '<div class="card"><div class="card__head"><h2 class="card__title">紀錄</h2><span class="card__meta" role="status">' + list.length + ' 筆' + (list.length > AU.limit ? '・顯示前 ' + AU.limit + ' 筆' : '') + '</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">異動紀錄</caption><thead><tr><th scope="col">時間</th><th scope="col" class="table__who">操作者</th><th scope="col">來源</th><th scope="col">動作</th><th scope="col" class="table__grow">對象</th><th scope="col"><span class="sr-only">異動內容</span></th></tr></thead><tbody>' + auRows(list) + '</tbody></table></div></div>' +
       (list.length > AU.limit ? '<div class="card__foot">' + btn('再顯示 100 筆', { variant: 'ghost', sm: true, act: 'au-more' }) + '</div>' : '<div class="card__foot">紀錄保存兩年，可以查到半年以前的資料。</div>') + '</div>';
   }
   App.page('audit', {

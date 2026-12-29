@@ -93,7 +93,7 @@
   /* 打開同一個地圖選點元件；套用後直接寫進 store。回傳 Promise<{floor,x,y}|null|undefined> */
   async function pinEdit(o) {
     const cur = Store.pin(o.id);
-    const p = await UI.mapPicker({ title: '地圖位置：' + o.title, maps: st().maps, floors: o.floors || ['site', '1F', '2F', '4F'], defaultFloor: o.floor || '2F', value: cur, others: pinOthers(o.id), readonly: o.ro, live: !!o.id });
+    const p = await UI.mapPicker({ title: '地圖位置：' + o.title, maps: st().maps, floors: o.floors || ['site', '1F', '2F', '4F'], defaultFloor: o.floor || '2F', value: o.value || cur, others: pinOthers(o.id), readonly: o.ro, live: !!o.id });
     if (p === undefined || o.ro) return undefined;
     if (o.id) Store.setPin(o.id, p, o.type, o.title);
     UI.toast(p ? '地圖位置已' + (cur ? (cur.tbd ? '確認' : '更新') : '設定') : '地圖位置已清除');
@@ -176,15 +176,19 @@
   const refocusMove = (act, id, dir) => { const b = document.getElementById(act + (dir < 0 ? '-up-' : '-dn-') + id); if (b && !b.disabled) b.focus(); else { const o = document.getElementById(act + (dir < 0 ? '-dn-' : '-up-') + id); if (o) o.focus(); } };
   const fmtMin = s => (s >= 60 ? Math.floor(s / 60) + ' 分 ' : '') + (s % 60 ? Math.round(s % 60) + ' 秒' : (s >= 60 ? '' : '0 秒'));
   const parseDur = v => { const m = /^(\d{1,3}):([0-5]\d)$/.exec((v || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
-  /* 可以拖曳排序的表格：tbody 放 data-drag="名稱"、列放 data-id 與 draggable；放下時呼叫 onDrag 登記的函式 (fromId, toId) */
+  /* 可以拖曳排序的表格：tbody 放 data-drag="名稱"、列放 data-id 與 draggable；放下時呼叫 onDrag 登記的函式 (fromId, toId, 'before'｜'after')。
+     要分前後的表格在 tbody 加 data-drag-pos；群組標題等不是資料的列放 data-drop="群組"，放上去時 toId 是 null、第三個參數是 'in'、第四個是群組 */
   const dragFns = {};
   const onDrag = (name, fn) => { dragFns[name] = fn; };
-  let dragFrom = null;
+  let dragFrom = null, dragTb = null;
   const dragBody = e => e.target.closest && e.target.closest('tbody[data-drag]');
-  document.addEventListener('dragstart', e => { const tb = dragBody(e), tr = tb && e.target.closest('tr[data-id]'); if (!tr) return; dragFrom = tr.dataset.id; tr.classList.add('is-dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragFrom); } catch (x) { /* 有些瀏覽器不給設 */ } });
-  document.addEventListener('dragover', e => { const tb = dragBody(e), tr = tb && e.target.closest('tr[data-id]'); if (!tr || !dragFrom) return; e.preventDefault(); tb.querySelectorAll('.is-dropover').forEach(x => x.classList.remove('is-dropover')); if (tr.dataset.id !== dragFrom) tr.classList.add('is-dropover'); });
-  document.addEventListener('drop', e => { const tb = dragBody(e), tr = tb && e.target.closest('tr[data-id]'); if (!tr) return; e.preventDefault(); const f = dragFrom; dragFrom = null; if (f && tr.dataset.id !== f && dragFns[tb.dataset.drag]) dragFns[tb.dataset.drag](f, tr.dataset.id); });
-  document.addEventListener('dragend', () => { dragFrom = null; document.querySelectorAll('.is-dragging,.is-dropover').forEach(x => x.classList.remove('is-dragging', 'is-dropover')); });
+  const dropRow = (e, tb) => tb && tb === dragTb && e.target.closest('tr[data-id],tr[data-drop]');
+  const dropPos = (e, tb, tr) => { if (tr.dataset.drop != null) return 'in'; if (tb.dataset.dragPos == null) return 'before'; const r = tr.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'before' : 'after'; };
+  const clearDrop = tb => tb.querySelectorAll('.is-dropover,.is-dropafter,.is-dropin').forEach(x => x.classList.remove('is-dropover', 'is-dropafter', 'is-dropin'));
+  document.addEventListener('dragstart', e => { const tb = dragBody(e), tr = tb && e.target.closest('tr[data-id]'); if (!tr) return; dragFrom = tr.dataset.id; dragTb = tb; tr.classList.add('is-dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragFrom); } catch (x) { /* 有些瀏覽器不給設 */ } });
+  document.addEventListener('dragover', e => { const tb = dragBody(e); if (!dragFrom) return; const tr = dropRow(e, tb); if (dragTb) clearDrop(dragTb); if (!tr) return; e.preventDefault(); if (tr.dataset.id !== dragFrom) tr.classList.add({ before: 'is-dropover', after: 'is-dropafter', in: 'is-dropin' }[dropPos(e, tb, tr)]); });
+  document.addEventListener('drop', e => { const tb = dragBody(e), tr = dragFrom && dropRow(e, tb); if (!tr) return; e.preventDefault(); const f = dragFrom, pos = dropPos(e, tb, tr); dragFrom = dragTb = null; clearDrop(tb); if (tr.dataset.id !== f && dragFns[tb.dataset.drag]) dragFns[tb.dataset.drag](f, tr.dataset.id || null, pos, tr.dataset.drop); });
+  document.addEventListener('dragend', () => { dragFrom = dragTb = null; document.querySelectorAll('.is-dragging,.is-dropover,.is-dropafter,.is-dropin').forEach(x => x.classList.remove('is-dragging', 'is-dropover', 'is-dropafter', 'is-dropin')); });
 
   window.KIT = { AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
 })();

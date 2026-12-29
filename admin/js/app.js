@@ -67,10 +67,18 @@
       '<span><span class="userbtn__name">' + esc(u.name) + '</span><br><span class="userbtn__role">' + esc(Store.ROLES[u.role].name) + '</span></span>' + icon('chevron-down', 'ic--sm') + '</button></div>';
   }
   /* 登入頁是獨立版面：沒有側欄與頂列 */
-  function paintShell() {
-    const bare = ctx.id === 'login', app = document.getElementById('app');
+  let sideY = 0;
+  /* follow＝換頁：側欄停在原本的捲動位置；目前頁面的項目不在畫面內時，才捲到看得見 */
+  function paintShell(follow) {
+    const bare = ctx.id === 'login', app = document.getElementById('app'), old = document.querySelector('.side__scroll'); if (old) sideY = old.scrollTop;
     app.classList.toggle('is-collapsed', !!Store.state.ui.collapsed && !bare); app.classList.toggle('is-bare', bare);
     document.getElementById('side').innerHTML = bare ? '' : sideHTML();
+    const sc = document.querySelector('.side__scroll');
+    if (sc) {
+      sc.scrollTop = sideY;
+      const on = follow && [...sc.querySelectorAll('[aria-current="page"],.nav__railbtn.is-on')].find(x => x.offsetParent);
+      if (on) { const a = on.getBoundingClientRect(), b = sc.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) sc.scrollTop += a.top - b.top - (b.height - a.height) / 2; }
+    }
     document.getElementById('top').innerHTML = bare ? '' : topHTML();
   }
 
@@ -118,7 +126,7 @@
     if (cur && cur.exit && (next.id !== ctx.id || next.path !== ctx.path)) cur.exit();
     ctx = next; curHash = location.hash; closeTutorials();
     if (pages[ctx.id] && pages[ctx.id].enter) pages[ctx.id].enter(ctx);
-    paintShell(); paint(false);
+    paintShell(true); paint(false);
     const h1 = document.querySelector('#view h1'); if (h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }); }
     /* 從待處理點進來：?focus= 直接跳到要補的欄位 */
     if (ctx.query.focus && !denied) setTimeout(() => focusField(ctx.query.focus, ctx.query.lang), 50);
