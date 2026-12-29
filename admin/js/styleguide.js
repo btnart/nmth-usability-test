@@ -110,7 +110,7 @@
   const dlg = (cls, title, body, foot) => '<div class="' + cls + ' sg-static" role="group" aria-label="' + esc(title) + '"><div class="dialog__head"><h3 class="dialog__title">' + esc(title) + '</h3>' + btn('關閉', { variant: 'ghost', icon: 'x', iconOnly: true }) + '</div><div class="dialog__body">' + body + '</div><div class="dialog__foot">' + foot + '</div></div>';
   sec('overlay', '元件', '對話框、抽屜、toast', '對話框只用在需要使用者決定的時候：按鈕寫出動作本身（「下架」而不是「確定」），取消在左、動作在右。抽屜用來看不必離開頁面的東西，例如版本紀錄與前臺預覽。',
     sub('對話框') + '<div class="sg-scrim">' + dlg('dialog', '下架「海濱神姑：海口女巫的天后之路」？', '<p>下架後，觀眾就聽不到、也找不到這一則。</p><p>文字、音檔、翻譯與版本都會保留，之後可以再上架。</p>', btn('取消') + btn('下架', { variant: 'danger-solid' })) + '</div>' +
-    sub('底部說明（.dialog__note）') + '<div class="sg-scrim">' + dlg('dialog', '地圖位置：海濱神姑', '<p>主要按鈕的結果需要先講清楚時，在按鈕左側放一行小字。</p>', btn('清除位置', { variant: 'danger' }) + '<span class="grow"></span><span class="dialog__note">套用後前臺立即更新</span>' + btn('取消') + btn('套用位置', { variant: 'primary' })) + '</div>' +
+    sub('底部說明（.dialog__note）') + '<div class="sg-scrim">' + dlg('dialog', '地圖位置：海濱神姑', '<p>主要按鈕的結果需要先講清楚時，在按鈕左側放一行小字。</p>', btn('清除位置', { variant: 'danger' }) + '<span class="grow"></span><span class="dialog__note">套用後還要存檔</span>' + btn('取消') + btn('套用位置', { variant: 'primary' })) + '</div>' +
     '<div class="row mt-4">' + btn('開啟對話框', { act: 'sg-dialog' }) + btn('開啟確認對話框', { act: 'sg-confirm' }) + btn('開啟抽屜', { act: 'sg-drawer' }) + btn('開啟離開提醒', { act: 'sg-leave' }) + '</div>' +
     sub('抽屜裡的版本紀錄') + box('<div class="verlist">' +
       '<div class="ver is-live"><p class="ver__head">第 3 版' + tag('線上版本', 'ok') + '</p><p class="ver__meta">更新・陳怡君・2026/12/17 10:20</p><div class="ver__act">' + btn('和前一版比對', { sm: true }) + '</div></div>' +
@@ -130,7 +130,7 @@
     sub('提示條') + UI.notice({ text: '目前的身分是「檢視者」，只能查看。需要編輯請洽系統管理員 陳怡君。' }) + UI.notice({ kind: 'ok', title: '803　海濱神姑：海口女巫的天后之路', text: '萬相天后：臺灣媽祖信仰文化特展', action: btn('編輯這一則', { sm: true, icon: 'edit' }) }) + UI.notice({ kind: 'warn', text: '找不到編號 999 的導覽內容。' }) + UI.notice({ kind: 'error', title: '還有 2 項沒完成，不能上架', list: [{ text: '圖片：上傳一張圖片', field: 'x' }, { text: '中文音檔：上傳中文音檔', field: 'x' }] }));
 
   const MAP = { src: '../b/assets-b/map-4f-v2.png', name: '4F', w: 1536, h: 1024 };
-  sec('map', '元件', '地圖選點', '四種方式都能設定位置：點地圖、拖圓點、方向鍵、輸入座標。金圈圓點是正在編輯的位置，灰點是同一層其他已設定的位置，橘點是還要再確認的位置。位置不進版本：已經存過的內容按「套用位置」就上線，按鈕旁固定寫一行「套用後前臺立即更新」。',
+  sec('map', '元件', '地圖選點', '四種方式都能設定位置：點地圖、拖圓點、方向鍵、輸入座標。金圈圓點是正在編輯的位置，灰點是同一層其他已設定的位置，橘點是還要再確認的位置。按鈕旁寫一行套用後會怎樣：導覽內容與手語影片的位置跟著內容存草稿，上架或更新後才上線；路線站點是共用的，套用後前臺立即更新。',
     '<div class="sg-cols">' + box('<div class="minimap">' + UI.miniMap(MAP, { x: 1144, y: 559 }) + '<div class="stack stack--sm"><p class="strong">4F（1144, 559）</p><div>' + btn('調整位置', { icon: 'pin', act: 'sg-map' }) + '</div></div></div>') +
     box('<div class="minimap"><div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div><div class="stack stack--sm"><p class="strong">位置待確認</p><p class="small muted">還沒設定位置的導覽內容照樣可以上架，只是觀眾在地圖上找不到它。</p><div>' + btn('設定位置', { icon: 'pin', act: 'sg-map-new' }) + '</div></div></div>') + '</div>');
 
@@ -232,7 +232,7 @@
     'sg-leave': () => UI.dialog({ title: '還有修改沒有儲存', lock: true, body: '<p>離開這一頁，剛才的修改就會不見。</p>', foot: btn('留在這一頁', { act: 'dlg-close', attrs: { 'data-autofocus': true } }) + '<span class="grow"></span>' + btn('不儲存，直接離開', { variant: 'danger', act: 'dlg-close' }) + btn('存草稿後離開', { variant: 'primary', act: 'dlg-close' }) }),
     'sg-toast': () => UI.toast('草稿已儲存（第 4 版）'),
     'sg-toast-err': () => UI.toast('編號 803 重複了，換一個才能儲存', { kind: 'error' }),
-    'sg-map': () => UI.mapPicker({ title: '地圖位置：海濱神姑', maps, floors: ['2F', '4F'], value: { floor: '4F', x: 1144, y: 559 }, others, live: true }).then(p => { if (p !== undefined) UI.toast(p ? '位置：' + p.floor + '（' + Math.round(p.x) + ', ' + Math.round(p.y) + '）' : '位置已清除'); }),
+    'sg-map': () => UI.mapPicker({ title: '地圖位置：海濱神姑', maps, floors: ['2F', '4F'], value: { floor: '4F', x: 1144, y: 559 }, others, note: '套用後還要存檔' }).then(p => { if (p !== undefined) UI.toast(p ? '位置：' + p.floor + '（' + Math.round(p.x) + ', ' + Math.round(p.y) + '）' : '位置已清除'); }),
     'sg-map-new': () => UI.mapPicker({ title: '地圖位置：新的導覽內容', maps, floors: ['2F', '4F'], defaultFloor: '4F', value: null, others }).then(p => { if (p) UI.toast('位置：' + p.floor + '（' + Math.round(p.x) + ', ' + Math.round(p.y) + '）'); }),
   };
   acts['pw-show'] = el => UI.pwToggle(el);

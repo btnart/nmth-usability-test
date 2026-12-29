@@ -80,24 +80,22 @@
     setTimeout(() => { const ok = ML.fill(d, l, fields); if (ok) aiFailed.delete(d); else aiFailed.set(d, l); setBusy(''); done(); if (ok) UI.toast('AI 已產生 ' + n + ' 草稿。看過、改好之後按「標為已審核」'); }, 1100);
   }
 
-  /* ---------- 地圖位置卡（導覽內容、手語影片、路線站點共用） ---------- */
+  /* ---------- 地圖位置卡（導覽內容、手語影片共用）：位置是內容的一部分，跟著存草稿、上架或更新 ----------
+     o：p（目前的位置）、ro、what（「這則導覽內容」） */
   function pinCard(o) {
-    const p = Store.pin(o.id), tbd = Store.pinTbd(o.id), m = p && st().maps[p.floor];
-    return '<section class="card" id="' + (o.fieldId || 'f-pin') + '" tabindex="-1"><div class="card__head"><h2 class="card__title">地圖位置</h2><span class="card__meta">' + (o.id ? '套用後前臺立即更新，不必按「更新」' : '跟著這一筆一起儲存') + '</span></div><div class="card__body"><div class="minimap">' +
+    const p = o.p, tbd = !p || !!p.tbd, m = p && st().maps[p.floor];
+    return '<section class="card" id="f-pin" tabindex="-1"><div class="card__head"><h2 class="card__title">地圖位置</h2><span class="card__meta">跟著' + o.what + '一起存草稿，上架或更新後才上線</span></div><div class="card__body"><div class="minimap">' +
       (p ? UI.miniMap(m, p) : '<div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div>') +
       '<div class="stack stack--sm"><p class="strong">' + (p ? esc(m.name) + '（' + p.x + ', ' + p.y + '）' : '位置待確認') + (p && tbd ? ' ' + tag('位置待確認', 'warn') : '') + '</p>' +
       (tbd ? '<p class="small muted">' + (p ? '這是暫定的位置，到現場確認後按「確認位置」套用，就會變成已指定。' : '沒有位置照樣可以上架，只是觀眾在地圖上找不到它。') + '</p>' : '') +
-      '<div>' + btn(o.ro ? '查看地圖' : p && !tbd ? '調整位置' : p ? '確認位置' : '設定位置', { icon: 'pin', act: o.act || 'pin-edit', data: o.data, disabled: o.ro && !p }) + '</div></div></div></div></section>';
+      '<div>' + btn(o.ro ? '查看地圖' : p && !tbd ? '調整位置' : p ? '確認位置' : '設定位置', { icon: 'pin', act: 'pin-edit', disabled: o.ro && !p }) + '</div></div></div></div></section>';
   }
-  function pinOthers(exceptId) { const out = []; Object.entries(st().pins).forEach(([id, p]) => { if (id !== exceptId) out.push({ floor: p.floor, x: p.x, y: p.y, tbd: !!p.tbd }); }); return out; }
-  /* 打開同一個地圖選點元件；套用後直接寫進 store。回傳 Promise<{floor,x,y}|null|undefined> */
+  const pinOthers = exceptId => Store.allPins().filter(([id]) => id !== exceptId).map(([, p]) => ({ floor: p.floor, x: p.x, y: p.y, tbd: !!p.tbd }));
+  /* 打開同一個地圖選點元件，只負責選位置，怎麼存由呼叫的頁面決定。o.note：按鈕旁說明套用後會怎樣。
+     回傳 Promise<{floor,x,y}｜null（清除）｜undefined（取消或唯讀）> */
   async function pinEdit(o) {
-    const cur = Store.pin(o.id);
-    const p = await UI.mapPicker({ title: '地圖位置：' + o.title, maps: st().maps, floors: o.floors || ['site', '1F', '2F', '4F'], defaultFloor: o.floor || '2F', value: o.value || cur, others: pinOthers(o.id), readonly: o.ro, live: !!o.id });
-    if (p === undefined || o.ro) return undefined;
-    if (o.id) Store.setPin(o.id, p, o.type, o.title);
-    UI.toast(p ? '地圖位置已' + (cur ? (cur.tbd ? '確認' : '更新') : '設定') : '地圖位置已清除');
-    return p;
+    const p = await UI.mapPicker({ title: '地圖位置：' + o.title, maps: st().maps, floors: ['site', '1F', '2F', '4F'], defaultFloor: o.floor || '2F', value: o.value, others: pinOthers(o.id), readonly: o.ro, note: o.note });
+    return p === undefined || o.ro ? undefined : Store.cleanPin(p);
   }
 
   /* ---------- 編輯工作階段 ----------
@@ -116,8 +114,7 @@
     E.ex = () => (o.ex ? o.ex(E.d) : undefined);
     E.ro = () => !Store.can('edit', E.ex());
     E.canPublish = () => Store.can('publish', E.ex());
-    /* 有修改才算：欄位改過，或新增時先設了地圖位置（存檔時一起寫入）。存草稿按鈕跟著這個判斷啟用 */
-    E.dirty = () => !!E.d && (JSON.stringify(E.d) !== E.base || (o.kind === 'item' && !E.id && !!E.ui.pin));
+    E.dirty = () => !!E.d && JSON.stringify(E.d) !== E.base;
     E.checks = () => (o.checks ? o.checks(E.d, E) : { must: [], advice: [], ready: true, done: 0 });
     E.title = () => o.title(E.d, E);
     E.head = () => PX.editHead({ crumbs: o.crumbs(E.d, E), title: E.title(), rec: E.rec(), dirty: E.dirty(), canEdit: !E.ro(), canPublish: E.canPublish(), noUnpublish: o.noUnpublish, extraTags: o.extraTags ? o.extraTags(E.d) : '', blankDesc: o.blankDesc });
@@ -141,7 +138,6 @@
       const out = o.kind === 'doc' ? Store.saveDoc(o.key, snap, m, o.diff) : Store.saveItem(o.coll, E.id, snap, m, o.diff, o.blank());
       const v = Store.curV(out), what = o.what || '這一筆';
       UI.toast(m === 'draft' ? '草稿已儲存（第 ' + v + ' 版）' + (out.liveV ? '，觀眾看到的仍是第 ' + out.liveV + ' 版' : '') : m === 'update' ? '已更新，線上換成第 ' + v + ' 版' : '已上架，觀眾現在看得到' + what);
-      if (o.afterSave) o.afterSave(out, wasNew);
       if (wasNew) { E.id = out.id; App.go(o.route + '/' + out.id, { replace: true, force: true }); }
       else { E.init(o.kind === 'doc' ? null : E.id); App.paint(true); }
       return true;
@@ -190,5 +186,28 @@
   document.addEventListener('drop', e => { const tb = dragBody(e), tr = dragFrom && dropRow(e, tb); if (!tr) return; e.preventDefault(); const f = dragFrom, pos = dropPos(e, tb, tr); dragFrom = dragTb = null; clearDrop(tb); if (tr.dataset.id !== f && dragFns[tb.dataset.drag]) dragFns[tb.dataset.drag](f, tr.dataset.id || null, pos, tr.dataset.drop); });
   document.addEventListener('dragend', () => { dragFrom = dragTb = null; document.querySelectorAll('.is-dragging,.is-dropover,.is-dropafter,.is-dropin').forEach(x => x.classList.remove('is-dragging', 'is-dropover', 'is-dropafter', 'is-dropin')); });
 
-  window.KIT = { AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
+  /* ---------- 清單的排列順序（手語影片、主題路線）：上下移先留在畫面上，存草稿、更新和其他內容一樣 ---------- */
+  function ListOrder(c, act) {
+    const nm = ids => Store.itemsOf(c, ids).map((r, i) => (i + 1) + '　' + Store.itemName(c, r)).join('\n');
+    const E = Editor({ kind: 'doc', key: c, title: () => Store.DOCS[c], crumbs: () => [], diff: diffBy([['順序', s => nm(s.ids), true]]) });
+    E.items = () => Store.itemsOf(c, E.d.ids);
+    /* near：畫面上看得到的 id（依順序），和相鄰的那一個對調 */
+    E.move = (id, dir, near) => {
+      const other = near[near.indexOf(id) + dir]; if (!other) return;
+      const ids = E.items().map(r => r.id), i = ids.indexOf(id), j = ids.indexOf(other), base = JSON.parse(E.base).ids; [ids[i], ids[j]] = [ids[j], ids[i]];
+      E.d.ids = ids.join() === Store.itemsOf(c, base).map(r => r.id).join() ? base : ids;
+      App.paint(true); refocusMove(act, id, dir); UI.announce('移到第 ' + (near.indexOf(other) + 1) + ' 個' + (E.dirty() ? '，還沒儲存' : ''));
+    };
+    /* 固定在畫面底部，不推動清單 */
+    E.bar = () => {
+      const rec = E.rec(), dirty = E.dirty(); if (E.ro() || (!dirty && Store.statusOf(rec) !== 'changed')) return '';
+      return '<div class="bulkbar" role="region" aria-label="排列順序"><span class="bulkbar__count">' + (dirty ? '順序有修改，還沒儲存' : '新順序是草稿，' + (E.canPublish() ? '還沒上線' : '內容管理者更新後才會上線')) + '</span>' +
+        (dirty ? btn('復原', { variant: 'ghost', sm: true, act: 'order-undo' }) : '') + '<span class="grow"></span>' + btn('存草稿', { sm: true, act: 'save-draft', disabled: !dirty }) + (E.canPublish() ? btn('更新', { variant: 'primary', sm: true, act: 'publish' }) : '') + '</div>';
+    };
+    E.history = () => btn('順序版本紀錄', { variant: 'ghost', icon: 'history', act: 'versions' });
+    E.acts['order-undo'] = () => { E.init(); App.paint(true); };
+    return E;
+  }
+
+  window.KIT = { ListOrder, AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
 })();

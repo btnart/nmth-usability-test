@@ -406,18 +406,17 @@
     if (id === 'new') {
       const ex = ctx.query.ex; if (!Store.exhibit(ex)) { G = null; return; }
       const d = Store.blankGuide(ex, ctx.query.unit || '');
-      G = { id: null, ex, d, base: JSON.stringify(d), lang: 'zh', track: 'zh', showErr: false, pin: null, ai: '', upErr: {} };
+      G = { id: null, ex, d, base: JSON.stringify(d), lang: 'zh', track: 'zh', showErr: false, ai: '', upErr: {} };
     } else {
       const rec = Store.guide(id); if (!rec) { G = null; return; }
       const d = Store.clone(Store.cur(rec));
-      G = { id, ex: rec.ex, d, base: JSON.stringify(d), lang: keepLang || 'zh', track: keepLang ? keepTrack : 'zh', showErr: false, pin: null, ai: '', upErr: {} };
+      G = { id, ex: rec.ex, d, base: JSON.stringify(d), lang: keepLang || 'zh', track: keepLang ? keepTrack : 'zh', showErr: false, ai: '', upErr: {} };
     }
     keepLang = '';
   }
   const gRec = () => (G.id ? Store.guide(G.id) : null);
-  const gDirty = () => !!G && (JSON.stringify(G.d) !== G.base || (!G.id && !!G.pin));
-  const gPin = () => (G.id ? Store.pin(G.id) : G.pin);
-  const gChecks = () => Store.guideChecks(G.d, G.id, G.pin);
+  const gDirty = () => !!G && JSON.stringify(G.d) !== G.base;
+  const gChecks = () => Store.guideChecks(G.d, G.id);
   const gRO = () => !Store.can('edit', G.ex);
   const gTitle = () => G.d.name.zh.trim() || (G.id ? '未命名的導覽內容' : '新增導覽內容');
   const txtLabel = () => (G.d.kind === 'voice' ? '逐字稿' : '介紹文字');
@@ -533,14 +532,6 @@
       toggle('文物維護中', d.maint.on, { id: 'f-maint', act: 'maint', disabled: ro }) +
       (d.maint.on ? '<div class="mt-4">' + field('給觀眾的說明', input({ id: 'f-maint-note', value: d.maint.note, bind: 'maint.note', disabled: ro, placeholder: '例：文物送修維護中，展櫃暫時以複製品展出', hint: 1, attrs: { maxlength: 80 } }), { id: 'f-maint-note', hint: '會顯示在導覽清單、導覽內頁和地圖上，導覽內容仍然可以聽。' }) + '</div>' : '') + '</div></section>';
   }
-  function gCardPin() {
-    const p = gPin(), ro = gRO(), m = p && st().maps[p.floor];
-    return '<section class="card" id="f-pin" tabindex="-1"><div class="card__head"><h2 class="card__title">地圖位置</h2><span class="card__meta">' + (G.id ? '套用後前臺立即更新，不必按「更新」' : '跟著這則導覽內容一起儲存') + '</span></div><div class="card__body"><div class="minimap">' +
-      (p ? UI.miniMap(m, p) : '<div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div>') +
-      '<div class="stack stack--sm"><p class="strong">' + (p ? esc(m.name) + '（' + p.x + ', ' + p.y + '）' : '位置待確認') + '</p>' +
-      (p ? '' : '<p class="small muted">還沒設定位置的導覽內容照樣可以上架，只是觀眾在地圖上找不到它。</p>') +
-      '<div>' + btn(ro ? '查看地圖' : p ? '調整位置' : '設定位置', { icon: 'pin', act: 'pin-edit', disabled: ro && !p }) + '</div></div></div></div></section>';
-  }
   /* 對應的手語影片：唯讀，對應關係在手語影片那邊設定；沒有就不顯示 */
   function gCardSigns() {
     if (!G.id) return '';
@@ -578,7 +569,6 @@
     const snap = Store.clone(d); if (snap.kind === 'text') snap.no = '';
     const m = mode === 'draft' ? 'draft' : live ? 'update' : 'publish', wasNew = !G.id;
     const out = Store.saveGuide(G.id, G.ex, snap, m);
-    if (wasNew && G.pin) Store.setPin(out.id, G.pin, '導覽內容', Store.guideName(out));
     const v = Store.curV(out);
     UI.toast(m === 'draft' ? '草稿已儲存（第 ' + v + ' 版）' + (out.liveV ? '，觀眾看到的仍是第 ' + out.liveV + ' 版' : '') + (Store.can('publish', G.ex) ? '' : '；內容管理者會在待處理看到這份草稿') : m === 'update' ? '已更新，線上換成第 ' + v + ' 版' : '已上架，觀眾現在看得到這一則');
     keepLang = G.lang; keepTrack = G.track;
@@ -602,7 +592,7 @@
       if (!Store.can('view', G.ex)) { App.setDenied(true); return App.noAccess('這檔展覽的導覽內容'); }
       if (!G.id && gRO()) { App.setDenied(true); return App.noAccess('新增導覽內容'); }
       return '<div class="page"><div class="pagehead pagehead--sticky" id="g-head">' + gHead() + '</div>' + readonlyNote(G.ex) + '<div id="g-summary">' + gSummary() + '</div>' +
-        '<div class="editgrid"><div>' + gCardBasic() + gCardImage() + gCardText() + gCardAudio() + gCardState() + gCardPin() + gCardSigns() +
+        '<div class="editgrid"><div>' + gCardBasic() + gCardImage() + gCardText() + gCardAudio() + gCardState() + KIT.pinCard({ p: G.d.pin, ro: gRO(), what: '這則導覽內容' }) + gCardSigns() +
         (G.id && Store.can('delete', G.ex) ? '<div class="row mt-5">' + btn('刪除這則導覽內容', { variant: 'danger', icon: 'trash', act: 'g-delete' }) + '</div>' : '') +
         '</div><aside class="editgrid__rail" id="g-rail">' + gRail() + '</aside></div></div>';
     },
@@ -654,15 +644,11 @@
         UI.toast(langName(l) + ' ' + (stale ? '已標為更新完成' : '已標為已審核，前臺不再顯示「AI 翻譯」') + '，存檔後生效');
       },
       async 'pin-edit'() {
-        const ro = gRO(), cur = gPin(), others = [];
-        Object.entries(st().pins).forEach(([id, p]) => { if (id !== G.id) others.push(p); });
-        st().signs.forEach(s => { if (s.pin && s.pin.tbd) others.push(s.pin); });
-        const p = await UI.mapPicker({ title: '地圖位置：' + gTitle(), maps: st().maps, floors: ['site', '1F', '2F', '4F'], defaultFloor: G.d.floor, value: cur, others, readonly: ro, live: !!G.id });
-        if (p === undefined || ro) return;
-        if (G.id) Store.setPin(G.id, p, '導覽內容', gTitle()); else G.pin = p;
-        let note = '';
+        const cur = G.d.pin, p = await KIT.pinEdit({ id: G.id, title: gTitle(), ro: gRO(), floor: G.d.floor, value: cur, note: '套用後還要存檔' });
+        if (p === undefined) return;
+        G.d.pin = p; let note = '';
         if (p && p.floor !== G.d.floor && /^[124]F$/.test(p.floor)) { G.d.floor = p.floor; note = '，樓層也改成 ' + p.floor; }
-        App.paint(true); gLive(); UI.toast(p ? '地圖位置已' + (cur ? '更新' : '設定') + note : '地圖位置已清除');
+        App.paint(true); gLive(); UI.toast((p ? '地圖位置已' + (cur ? '更新' : '設定') + note : '地圖位置已清除') + '，存檔後生效');
       },
       'save-draft'() { gSave('draft'); }, publish() { gSave('publish'); },
       async unpublish() {

@@ -343,7 +343,7 @@
         '<div class="mappick__view"><div class="mappick__stage" id="mp-stage">' + stageHTML() + '</div></div><div class="mappick__side" id="mp-side">' + sideHTML() + '</div></div>';
       const ctl = dialog({
         title: o.title || '設定地圖位置', size: 'xl', lock: true, body,
-        foot: (o.readonly ? '' : btn('清除位置', { variant: 'danger', act: 'mp-clear', disabled: !val })) + '<span class="grow"></span>' + (o.live && !o.readonly ? '<span class="dialog__note">套用後前臺立即更新</span>' : '') + btn(o.readonly ? '關閉' : '取消', { act: 'dlg-close' }) + (o.readonly ? '' : btn('套用位置', { variant: 'primary', act: 'mp-apply' })),
+        foot: (o.readonly ? '' : btn('清除位置', { variant: 'danger', act: 'mp-clear', disabled: !val })) + '<span class="grow"></span>' + (o.note && !o.readonly ? '<span class="dialog__note">' + esc(o.note) + '</span>' : '') + btn(o.readonly ? '關閉' : '取消', { act: 'dlg-close' }) + (o.readonly ? '' : btn('套用位置', { variant: 'primary', act: 'mp-apply' })),
         onAct(a, el, c) {
           if (a === 'mp-apply') { result = val; c.close(); }
           if (a === 'mp-clear') { result = null; c.close(); }

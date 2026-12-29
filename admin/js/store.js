@@ -2,7 +2,7 @@
    所有寫入都經過這裡，每個寫入動作同時寫一筆異動紀錄。 */
 (function () {
   'use strict';
-  const KEY = 'nmth-admin-state-v9';
+  const KEY = 'nmth-admin-state-v10';
   const FRONT_URL = 'https://btnart.github.io/nmth-usability-test/b/';
   const SEED_TIME = '2026-12-10T09:00:00+08:00';
   const SYNC_TIME = '2026-12-17T06:00:00+08:00';
@@ -94,6 +94,10 @@
     /* 展覽第 1 版也帶結構（單元、導覽內容順序），還原時才回得去 */
     st.exhibits.forEach(e => { const g = {}; st.guides.filter(x => x.ex === e.id).forEach(x => { g[x.id] = x.order; }); Object.assign(e.versions[0].snap, { units: clone(e.units), order: g, place: Object.fromEntries(st.guides.filter(x => x.ex === e.id).map(x => [x.id, x.versions[0].snap.unit || ''])) }); });
     st.docs = seedDocs(S, ver);
+    /* 導覽內容與手語影片的地圖位置放在各自的版本裡（跟著存草稿、更新）；state.pins 只剩共用的路線站點 */
+    st.guides.concat(st.signs).forEach(r => { const p = st.pins[r.id] || null; r.versions.forEach(v => { v.snap.pin = p && clone(p); }); delete st.pins[r.id]; });
+    /* 手語影片、主題路線的排列順序：整份清單一份草稿、一份線上版本 */
+    ['signs', 'routes'].forEach(c => { st.docs[c] = { status: 'published', liveV: 1, versions: ver({ ids: st[c].slice().sort((a, b) => a.order - b.order).map(x => x.id) }) }; });
     return st;
   }
   /* 頁面層級的內容（整頁一份草稿、一份線上版本） */
@@ -177,7 +181,7 @@
   function reset() { purgeOld(); Object.keys(blobs).forEach(k => { try { URL.revokeObjectURL(blobs[k]); } catch (e) {} delete blobs[k]; }); idb('readwrite', s => s.clear()); const on = state.auth.session, uid = state.uid; state = build(); /* 重設資料不把人登出；身分是重設後不存在的帳號才回登入頁 */ if (on && state.users.some(u => u.id === uid && u.active)) { state.auth.session = true; state.uid = uid; } persist(); emit(); }
 
   /* ---------- 上傳的檔案：存 IndexedDB（localStorage 放不下音檔與影片） ---------- */
-  const IDB = 'nmth-admin-media-v9';
+  const IDB = 'nmth-admin-media-v10';
   let dbp = null;
   const openDb = () => dbp || (dbp = new Promise((ok, no) => {
     if (!window.indexedDB) return no(new Error('no idb'));
@@ -338,7 +342,7 @@
   function blankGuide(ex, unit) {
     const e = exhibit(ex);
     return { name: { zh: '', en: '', ja: '', ko: '' }, text: { zh: '', en: '', ja: '', ko: '' }, tr: {}, unit: unit || '', kind: 'voice', no: '',
-      floor: e.feed.floor, zone: e.feed.room.replace(/（.*$/, ''), img: null, alt: '', more: [], audio: {}, trackText: {}, maint: { on: false, note: '' } };
+      floor: e.feed.floor, zone: e.feed.room.replace(/（.*$/, ''), img: null, alt: '', more: [], audio: {}, trackText: {}, pin: null, maint: { on: false, note: '' } };
   }
   function findNo(no, exceptId) { return no ? state.guides.find(g => g.id !== exceptId && cur(g).no === no) || null : null; }
   function nextFreeNo(ex) {
@@ -385,7 +389,7 @@
     const nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版');
     log('還原版本', '導覽內容', id, guideName(rec), diffGuide(before, v.snap, rec.ex)); commit(); return nn;
   }
-  function deleteGuide(id) { const rec = guide(id); state.guides = state.guides.filter(g => g.id !== id); delete state.pins[id]; log('刪除', '導覽內容', id, guideName(rec), [{ label: '狀態', before: STATUS[statusOf(rec)].label, after: '已刪除' }]); commit(); }
+  function deleteGuide(id) { const rec = guide(id); state.guides = state.guides.filter(g => g.id !== id); log('刪除', '導覽內容', id, guideName(rec), [{ label: '狀態', before: STATUS[statusOf(rec)].label, after: '已刪除' }]); commit(); }
   function moveGuide(id, dir) {
     const rec = guide(id), sibs = guidesOf(rec.ex).filter(g => unitKey(g) === unitKey(rec)), i = sibs.findIndex(g => g.id === id), j = i + dir;
     if (j < 0 || j >= sibs.length) return false;
@@ -415,14 +419,27 @@
   }
 
   /* ---------- 地圖位置 ---------- */
-  const pin = id => state.pins[id] || null;
+  /* 導覽內容、手語影片的位置在自己的版本裡（最新草稿）；路線站點是多條路線共用的資料，位置在 state.pins，套用就生效 */
+  const pinOwner = id => guide(id) || item('signs', id);
+  const pin = id => { const r = pinOwner(id); return (r ? cur(r).pin : state.pins[id]) || null; };
+  const cleanPin = p => (p ? { floor: p.floor, x: Math.round(p.x), y: Math.round(p.y) } : null);
+  const pinText = p => (p ? p.floor + '（' + p.x + ', ' + p.y + '）' + (p.tbd ? '・位置待確認' : '') : '未設定');
+  const pinTbd = id => { const p = pin(id); return !p || !!p.tbd; };
+  /* 位置改過、還沒上線 */
+  const pinWait = id => { const r = pinOwner(id), l = r && r.status === 'published' && liveSnap(r); return !!l && pinText(l.pin) !== pinText(cur(r).pin); };
+  const allPins = () => state.guides.concat(state.signs).map(r => [r.id, cur(r).pin]).concat(Object.entries(state.pins)).filter(x => x[1]);
+  /* 路線站點 */
   function setPin(id, p, type, name) {
-    const b = state.pins[id], f = x => (x ? x.floor + '（' + x.x + ', ' + x.y + '）' : '未設定');
-    if (p) state.pins[id] = { floor: p.floor, x: Math.round(p.x), y: Math.round(p.y) }; else delete state.pins[id];
-    log(p ? '設定地圖位置' : '清除地圖位置', type, id, name, [{ label: '地圖位置', before: f(b), after: f(state.pins[id]) }]); commit();
+    const b = state.pins[id]; if (p) state.pins[id] = cleanPin(p); else delete state.pins[id];
+    log(p ? '設定地圖位置' : '清除地圖位置', type, id, name, [{ label: '地圖位置', before: pinText(b), after: pinText(state.pins[id]) }]); commit();
   }
-
-  const pinTbd = id => { const p = state.pins[id]; return !p || !!p.tbd; };
+  /* 導覽內容、手語影片：把位置存成新的一版草稿。放到別的樓層時，導覽內容的樓層一起改（和編輯頁相同） */
+  const pinFloor = (snap, p) => { if (!p || !snap.floor || p.floor === snap.floor || !/^[124]F$/.test(p.floor)) return false; snap.floor = p.floor; return true; };
+  function savePin(id, p, signDiff) {
+    const g = guide(id), snap = clone(cur(pinOwner(id))); snap.pin = cleanPin(p);
+    if (g) { pinFloor(snap, p); return saveGuide(id, g.ex, snap, 'draft'); }
+    return saveItem('signs', id, snap, 'draft', signDiff);
+  }
 
   /* ---------- 共用：有版本的清單（手語影片、主題路線） ---------- */
   const COLL = {
@@ -430,7 +447,8 @@
     routes: { type: '主題路線', prefix: 'rt', name: s => s.name.zh || '未命名的路線' },
   };
   const item = (c, id) => state[c].find(x => x.id === id);
-  const itemsOf = c => state[c].slice().sort((a, b) => a.order - b.order);
+  /* 依排列順序；ids 不給就用最新草稿的順序。清單裡還沒有的（新增的）排在最後 */
+  const itemsOf = (c, ids) => { const o = ids || cur(state.docs[c]).ids, at = x => { const i = o.indexOf(x.id); return i < 0 ? o.length + x.order : i; }; return state[c].slice().sort((a, b) => at(a) - at(b)); };
   const itemName = (c, rec) => COLL[c].name(cur(rec));
   /* mode：draft｜publish｜update；id 為空＝新增；diff(a,b)＝異動內容 */
   function saveItem(c, id, snap, mode, diff, blank) {
@@ -450,16 +468,10 @@
   }
   function unpublishItem(c, id) { const rec = item(c, id); rec.status = 'unpublished'; markOff(rec); log('下架', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: '已上架', after: '已下架' }]); commit(); }
   function restoreItem(c, id, n, diff) { const rec = item(c, id), v = rec.versions.find(x => x.n === n), ch = diff(cur(rec), v.snap), nn = pushVersion(rec, v.snap, '還原第 ' + n + ' 版'); log('還原版本', COLL[c].type, id, itemName(c, rec), ch); commit(); return nn; }
-  function deleteItem(c, id) { const rec = item(c, id); state[c] = state[c].filter(x => x.id !== id); delete state.pins[id]; log('刪除', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: STATUS[statusOf(rec)].label, after: '已刪除' }]); commit(); }
-  function moveItem(c, id, dir) {
-    const list = itemsOf(c), i = list.findIndex(x => x.id === id), j = i + dir;
-    if (j < 0 || j >= list.length) return false;
-    [list[i], list[j]] = [list[j], list[i]]; list.forEach((x, k) => { x.order = k; });
-    log('調整順序', COLL[c].type, id, itemName(c, item(c, id)), [{ label: '順序', before: '第 ' + (i + 1) + ' 個', after: '第 ' + (j + 1) + ' 個' }]); commit(); return true;
-  }
+  function deleteItem(c, id) { const rec = item(c, id); state[c] = state[c].filter(x => x.id !== id); log('刪除', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: STATUS[statusOf(rec)].label, after: '已刪除' }]); commit(); }
 
   /* ---------- 共用：頁面層級的內容 ---------- */
-  const DOCS = { i18n: '介面語言與翻譯', privacy: '隱私權政策與個資聲明', home: '首頁管理', hours: '開放時間與休館日', pre: '參觀前先聽', events: '今日活動', faq: '常見問題', floors: '樓層底圖與展室', places: '設施點位', paths: '路徑', site: '園區與離館交通' };
+  const DOCS = { i18n: '介面語言與翻譯', privacy: '隱私權政策與個資聲明', home: '首頁管理', hours: '開放時間與休館日', pre: '參觀前先聽', events: '今日活動', faq: '常見問題', floors: '樓層底圖與展室', places: '設施點位', paths: '路徑', site: '園區與離館交通', signs: '手語影片順序', routes: '主題路線順序' };
   const doc = k => state.docs[k];
   const docLive = k => liveSnap(state.docs[k]) || cur(state.docs[k]);
   function applyLive(k) { if (k === 'floors') { const m = liveSnap(state.docs.floors).maps; Object.keys(state.maps).forEach(f => { if (m[f]) state.maps[f] = { src: m[f].src, w: m[f].w, h: m[f].h, name: m[f].name }; }); } }
@@ -502,12 +514,11 @@
   function syncFeed(k, label) { state[k].sync = { at: now(), ok: true }; log('重新同步官網資料', label, k, label); commit(); }
 
   /* ---------- 內容編輯存好、還沒上線的草稿（給內容管理者與系統管理員上架或更新） ----------
-     最新一版是內容編輯存的、而且不是線上那一版；下架過的只算下架之後才存的草稿 */
+     線上那一版之後有內容編輯存的草稿就算，回傳最近的那一版；之後別人接著存草稿（例如只確認位置）也還在清單上，
+     直到上架或更新。下架過的只算下架之後才存的草稿 */
   const byEditor = v => v.role ? v.role === 'editor' : state.users.some(u => u.name === v.by && u.role === 'editor');
   function editorPending(rec) {
-    const v = rec.versions[rec.versions.length - 1];
-    if (!byEditor(v) || rec.liveV === v.n) return false;
-    return rec.status !== 'unpublished' || !rec.offAt || v.at > rec.offAt;
+    return rec.versions.filter(v => (rec.liveV == null || v.n > rec.liveV) && byEditor(v) && (rec.status !== 'unpublished' || !rec.offAt || v.at > rec.offAt)).pop() || null;
   }
 
   /* ---------- 檢核與「缺什麼」 ---------- */
@@ -521,12 +532,12 @@
       audio: s.kind === 'voice' && !s.audio.zh,
       tr: FOREIGN.some(l => trState(s, l) !== 'reviewed'),   /* 未建立、AI 待審、待審核、待更新都算缺翻譯（和待處理同一個定義） */
       alt: altMiss(s).length > 0,
-      pin: !state.pins[rec.id],
+      pin: !s.pin,
     };
   }
   const ISSUE = { audio: '缺音檔', tr: '缺翻譯', alt: '缺替代文字', pin: '位置待確認' };
   /* 上架檢核：must＝沒過不能上架；advice＝提醒，不擋 */
-  function guideChecks(snap, id, pendingPin) {
+  function guideChecks(snap, id) {
     const voice = snap.kind === 'voice', dup = findNo(snap.no, id), txt = voice ? '逐字稿' : '介紹文字', noAlt = altMiss(snap), many = (snap.more || []).length > 0;
     const must = [
       { key: 'name', field: 'f-name-zh', label: '名稱', ok: !!snap.name.zh.trim(), todo: '填寫繁體中文名稱' },
@@ -549,7 +560,7 @@
       const has = t.ui ? (snap.text[t.ui] || '').trim() : (snap.trackText[k] || '').trim();
       if (!has) advice.push({ key: 'tt-' + k, field: t.ui ? 'f-text-' + t.ui : 'f-track-' + k, lang: t.ui || '', label: t.n + '音檔沒有逐字稿', todo: '補上逐字稿，聽不到聲音的觀眾才看得到內容' });
     });
-    if (!(pendingPin || (id && state.pins[id]))) advice.push({ key: 'pin', field: 'f-pin', label: '地圖位置待確認', todo: '設定後，觀眾才能在地圖上找到這一則' });
+    if (!snap.pin) advice.push({ key: 'pin', field: 'f-pin', label: '地圖位置待確認', todo: '設定後，觀眾才能在地圖上找到這一則' });
     return { must, advice, ready: must.every(m => m.ok), done: must.filter(m => m.ok).length };
   }
 
@@ -573,6 +584,7 @@
       add('音檔（' + t.n + '）', fileLabel(a.audio[t.k]), fileLabel(b.audio[t.k]));
       if (!t.ui) add('逐字稿（' + t.n + '）', a.trackText[t.k], b.trackText[t.k], true);
     });
+    add('地圖位置', pinText(a.pin), pinText(b.pin));
     add('文物維護中', a.maint.on ? '是' : '否', b.maint.on ? '是' : '否'); add('維護說明', a.maint.note, b.maint.note);
     return out;
   }
@@ -715,8 +727,8 @@
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, draftUnitOf, placeOf, guideImgs, altMiss, altField, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
     guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
-    trState, pin, setPin, pinTbd, guideIssues, guideChecks,
-    COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem, moveItem,
+    trState, pin, setPin, savePin, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
+    COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem,
     DOCS, doc, docLive, saveDoc, restoreDoc,
     stop, routesOfStop, saveStop, setSetting, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
