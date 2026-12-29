@@ -1364,7 +1364,7 @@ function scrHome(){
     <div style="display:flex;gap:8px;align-items:center;justify-content:center;padding:18px 24px 26px">
       ${img('dot-gold.svg',8,8)}<span style="font-weight:500;font-size:13px;color:var(--ink)">${L('本日開館 09:00 – 17:00')}</span>
       <span style="font-size:12px;color:var(--text2)">${L('週一休館')}</span></div>
-    ${nowMin()>=16*60+30?`<button class="prebtn" onclick="go('leave')" aria-label="離館指南：出口在 6 號門，叫車與公車資訊">   <!-- 2026-11-11 留言：距閉館 30 分鐘起（16:30 後），這個位置改成離館指南；示意可在網址加 #now=16:40 -->
+    ${nowMin()>=leaveFrom()?`<button class="prebtn" onclick="go('leave')" aria-label="離館指南：出口在 6 號門，叫車與公車資訊">   <!-- 2026-11-11 留言：距閉館 30 分鐘起（16:30 後），這個位置改成離館指南；示意可在網址加 #now=16:40 -->
       <span class="pi">${MI('M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',22,'#fff')}</span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left"><span style="display:flex;align-items:center;gap:8px"><b>離館指南</b><span style="background:var(--gold);color:var(--ink);font-weight:700;font-size:11px;padding:2px 8px;border-radius:9px">${nowMin()>=17*60?'今日已閉館':'即將閉館'}</span></span>
         <small>出口在 6 號門・叫車與公車資訊</small></span>
@@ -3481,6 +3481,7 @@ function displaySheet(){
 /* ---------- 本日活動時刻表（旅程痛點：入館前不知道設施時刻） ----------
    場次為示意；?now=14:20 可示範現在時間、?day=sat 示範假日場次 */
 const _qs=new URLSearchParams(__QS);
+function leaveFrom(){ return 16*60+30; }   /* 離館指南開始出現的時間：閉館前 30 分鐘；後臺預覽時照後臺的設定換掉 */
 function nowMin(){ const q=_qs.get('now'); if(q&&/^\d{1,2}:\d{2}$/.test(q)){ const [h,m]=q.split(':').map(Number); return h*60+m; } const d=new Date(); return d.getHours()*60+d.getMinutes(); }
 function isHoliday(){ const q=_qs.get('day'); if(q) return q==='sat'||q==='sun'; const g=new Date().getDay(); return g===0||g===6; }
 const hm=t=>{ const [h,m]=t.split(':').map(Number); return h*60+m; };

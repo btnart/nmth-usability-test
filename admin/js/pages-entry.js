@@ -87,6 +87,7 @@
   const HR = Editor({ kind: 'doc', key: 'hours', noUnpublish: true, title: () => '開放時間與休館日', crumbs: crumbs('開放時間與休館日'),
     diff: diffBy([['寒暑假', s => s.seasons.map(x => x.name + ' ' + (x.from || '未定') + '～' + (x.to || '未定'))], ['其他假日', s => s.days.map(x => x.date + ' ' + x.name)], ['離館指南出現的時間', s => '閉館前 ' + s.leaveMin + ' 分鐘']]) });
   let hrSync = '';
+  const hhmm = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
   function hoursBody() {
     const d = HR.d, ro = HR.ro(), f = st().hoursFeed;
     const feed = '<section class="card"><div class="card__head"><h2 class="card__title">開館時間</h2></div><div class="card__body">' +
@@ -108,7 +109,7 @@
       field('出現的時間', select({ id: 'h-leave', value: d.leaveMin, bind: 'leaveMin', disabled: ro, options: [[15, '閉館前 15 分鐘'], [30, '閉館前 30 分鐘'], [45, '閉館前 45 分鐘'], [60, '閉館前 60 分鐘']] }), { id: 'h-leave', hint: '到了這個時間，首頁的「參觀前先聽」按鈕會換成「離館指南」。' }) + '</div></section>';
     return feed + dates + leave;
   }
-  docPage('hours', HR, hoursBody, { onField(path) { if (path === 'leaveMin') HR.d.leaveMin = +HR.d.leaveMin; }, page: { preview: () => ({ label: '首頁', fixed: '開放時間' }),
+  docPage('hours', HR, hoursBody, { onField(path) { if (path === 'leaveMin') HR.d.leaveMin = +HR.d.leaveMin; }, page: { preview: () => ({ label: '首頁', times: m => [['', '現在'], ['10:00', '上午 10:00'], [hhmm(17 * 60 - Store.viewSnap(Store.doc('hours'), '', m).leaveMin), '離館指南出現時']], note: () => '假日與寒暑假照今天的日期判斷，其他日期的場次要到當天才看得到。' }),
     acts: {
       'hr-sync'() { if (hrSync) return; hrSync = 'busy'; App.paint(true); setTimeout(() => { hrSync = ''; Store.syncFeed('hoursFeed', '開放時間與休館日'); if (App.ctx.id === 'hours') App.paint(true); UI.toast('已同步，官網的開館時間沒有變動'); }, 1200); },
       'hs-add'() { HR.d.seasons.push({ id: uid('s'), name: '', from: '', to: '' }); App.paint(true); HR.live(); const el = document.getElementById('hs-n-' + (HR.d.seasons.length - 1)); if (el) el.focus(); },
@@ -157,7 +158,7 @@
     return text + img + audio + sign;
   }
   docPage('pre', PRE, preBody, { rail: true, page: {
-    preview: () => ({ go: 'pre', label: '參觀前先聽', lang: PRE.lang, fixed: '參觀前先聽' }),
+    preview: () => ({ go: 'pre', label: '參觀前先聽', lang: PRE.lang }),
     reveal(id, lang) { const want = lang || (/-(en|ja|ko)$/.exec(id || '') || [])[1] || (/^p-\w+-zh$/.test(id || '') ? 'zh' : ''); if (want && want !== PRE.lang) { PRE.lang = want; App.paint(true); } },
     onField(path, v) { PX.setPath(PRE.d, path, v); ML.touch(PRE.d, path, P_FIELDS); PRE.live(); },
     files: {
@@ -192,7 +193,7 @@
       '<div class="card__foot">點位的位置在「設施點位」頁調整。</div></section>';
     return feed + map;
   }
-  docPage('events', EV, eventsBody, { page: { preview: () => ({ label: '首頁・本日活動', fixed: '活動' }),
+  docPage('events', EV, eventsBody, { page: { preview: () => ({ go: 'home:events', label: '首頁・本日活動', times: () => [['', '現在'], ['10:00', '上午 10:00']] }),
     acts: {
       'ev-pin'(el) { const i = +el.id.split('-').pop(), e = st().eventsFeed.list[i]; EV.d.pins[e.name] = el.value; EV.live(); },
       'ev-sync'() { if (evSync) return; evSync = 'busy'; App.paint(true); setTimeout(() => { evSync = ''; Store.syncFeed('eventsFeed', '今日活動'); if (App.ctx.id === 'events') App.paint(true); UI.toast('已同步，官網的活動與場次沒有變動'); }, 1200); },
@@ -257,7 +258,7 @@
         c.close(); done(w);
       } });
   }
-  docPage('faq', FQ, faqBody, { page: { preview: () => ({ label: '首頁・常見問題', fixed: '常見問題' }),
+  docPage('faq', FQ, faqBody, { page: { preview: () => ({ go: 'home:faq', label: '首頁・常見問題' }),
     acts: {
       'fq-add'() { faqDialog(null, w => { FQ.d.items.push(w); App.paint(true); FQ.live(); UI.toast('已加入第 ' + FQ.d.items.length + ' 題，存檔後才會出現在前臺'); }); },
       'fq-edit'(el) { const i = FQ.d.items.findIndex(x => x.id === el.dataset.id); faqDialog(FQ.d.items[i], w => { FQ.d.items[i] = w; App.paint(true); FQ.live(); }); },

@@ -158,19 +158,20 @@
 
   /* ---------- 前臺預覽 ---------- */
   /* 用 go= 開到對應的畫面，lang= 帶目前編輯的語言，pv= 告訴前臺要看哪一版（前臺照 front-preview.js 讀後臺的資料）。
-     各頁的 preview() 可以帶 recs：[[內容, 展覽 id]]，其中一筆在那一版不存在，就說明原因，不開前臺；unsaved＝還沒存過；fixed＝這一頁的內容不會連動；note(mode)＝補充說明 */
+     各頁的 preview() 可以帶 recs：[[內容, 展覽 id]]，其中一筆在那一版不存在，就說明原因，不開前臺；unsaved＝還沒存過；fixed＝這一頁的內容不會連動；note(mode)＝補充說明；times(mode)＝[[時間, 名稱]]，內容會隨時間變的頁面可以選要看幾點 */
   let pvMode = 'live';
   function openPreview() {
     const p = pages[ctx.id], pv = (p && p.preview && !denied && p.preview(ctx)) || {};
     const canDraft = Store.role() !== 'viewer', has = m => !pv.unsaved && (pv.recs || []).every(([r, ex]) => r && Store.viewSnap(r, ex, m));
     const ver = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').split('?v=')[1] || '';
-    let mode = canDraft ? pvMode : 'live'; if (canDraft && !has('live') && has('draft')) mode = 'draft';
-    const urlOf = m => FRONT + '?pv=' + m + (ver ? '&v=' + ver : '') + '&' + (pv.go ? 'go=' + pv.go.split(':').map(encodeURIComponent).join(':') : 'skip=1') + '&lang=' + (pv.lang || 'zh');
+    let at = 0, mode = canDraft ? pvMode : 'live'; if (canDraft && !has('live') && has('draft')) mode = 'draft';
+    const urlOf = m => FRONT + '?pv=' + m + (ver ? '&v=' + ver : '') + '&' + (pv.go ? 'go=' + pv.go.split(':').map(encodeURIComponent).join(':') : 'skip=1') + (pv.times && pv.times(m)[at][0] ? '&now=' + pv.times(m)[at][0] : '') + '&lang=' + (pv.lang || 'zh');
     const ln = (Store.state.langs.find(l => l.k === (pv.lang || 'zh')) || {}).n;
     UI.dialog({ title: '前臺預覽', drawer: 'wide', flush: true,
       headExtra: '<a class="btn btn--ghost btn--sm" id="pv-open" href="' + urlOf(mode) + '" target="_blank" rel="noopener">' + icon('external') + '<span>開新分頁</span></a>',
       body: '<div class="preview">' + '<p class="strong">' + esc(pv.label || '首頁') + (pv.lang && pv.lang !== 'zh' ? '・' + esc(ln) : '') + '</p>' +
         (canDraft ? UI.seg('pv-mode', [['live', '已上線'], ['draft', '草稿']], mode, { label: '要看哪一版' }) : '') +
+        (pv.times ? UI.seg('pv-time', pv.times(mode).map((x, i) => [i, x[1]]), 0, { label: '要看幾點的畫面' }) : '') +
         '<div class="preview__frame" id="pv-frame"></div><p class="small muted" id="pv-note" role="status"></p></div>',
       onMount(root) {
         const paint = () => {
@@ -180,7 +181,7 @@
           open.href = urlOf(mode); open.classList.toggle('hide', !ok);
           root.querySelector('#pv-note').textContent = !ok ? '' : (mode === 'live' ? '這是觀眾現在看到的版本，還沒上架的修改不會出現。' : '這是最近存的版本，還沒上架的部分觀眾看不到；還沒存的修改不會出現。' + (Store.role() === 'editor' ? '不是你負責的展覽，顯示已上線的版本。' : '')) + (pv.fixed ? pv.fixed + '目前不會跟著後臺更新。' : '') + (pv.note ? pv.note(mode) : '');
         };
-        root.addEventListener('change', e => { if (e.target.name === 'pv-mode') { mode = pvMode = e.target.value; paint(); } });
+        root.addEventListener('change', e => { if (e.target.name === 'pv-mode') { mode = pvMode = e.target.value; paint(); } if (e.target.name === 'pv-time') { at = +e.target.value; paint(); } });
         paint();
       } });
   }

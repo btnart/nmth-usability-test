@@ -2,7 +2,7 @@
    只有網址帶 ?pv=live（已上線）或 ?pv=draft（草稿）時，前臺才會載入這支程式；直接打開前臺完全不會用到。
    資料直接讀後臺存在同一個瀏覽器裡的內容（store.js），看得到什麼照後臺登入的身分判斷，改網址參數不會多看到東西。
    原則：後臺沒改過的欄位，前臺維持原本的資料；只有改過、新增、下架的才蓋上去。
-   沒有連動的：參觀前先聽、常見問題、開放時間、今日活動、樓層底圖、設施、路徑、園區、翻譯、隱私權（後臺預覽會寫明）。 */
+   沒有連動的：樓層底圖、設施、路徑、園區、翻譯、隱私權（後臺預覽會寫明）。 */
 (function () {
   'use strict';
   const MODE = new URLSearchParams(location.search).get('pv') === 'draft' ? 'draft' : 'live';
@@ -30,7 +30,8 @@
     const own = o => Object.getOwnPropertyDescriptors(o);
     base = { items: Object.assign({}, ITEMS), ex: Object.fromEntries(Object.keys(EXHIBITIONS).map(k => [k, own(EXHIBITIONS[k])])), exKeys: Object.keys(EXHIBITIONS),
       rt: Object.fromEntries(Object.keys(ROUTES).map(k => [k, own(ROUTES[k])])), pins: JSON.parse(JSON.stringify(PINS)), units: PERM_UNITS.slice(), homeRt: HOME_RT.slice(),
-      themes: THEMES.slice(), rooms: Object.keys(ROOMS4), exLines: window.exLines, goSign: window.goSign, scrHome: window.scrHome, exVoice: window.exVoice, scrEx: window.scrEx, landing: SCREENS.landing };
+      themes: THEMES.slice(), rooms: Object.keys(ROOMS4), exLines: window.exLines, goSign: window.goSign, scrHome: window.scrHome, exVoice: window.exVoice, scrEx: window.scrEx, landing: SCREENS.landing,
+      faq: FAQ_QA.slice(), evGo: Object.assign({}, EV_GO), goEv: window.evGo, evSheet: window.eventSheet, holiday: window.isHoliday, summer: window.isSummer, leave: window.leaveFrom };
   }
   function restore() {
     Object.keys(ITEMS).forEach(k => { if (!base.items[k]) delete ITEMS[k]; }); Object.assign(ITEMS, base.items);
@@ -40,6 +41,7 @@
     Object.keys(base.pins).forEach(f => { PINS[f] = Object.assign({}, base.pins[f]); });
     fill(PERM_UNITS, base.units); fill(HOME_RT, base.homeRt); fill(THEMES, base.themes);
     base.rooms.forEach(k => hideKey(ROOMS4, k, false));
+    fill(FAQ_QA, base.faq); Object.keys(EV_GO).forEach(k => { delete EV_GO[k]; }); Object.assign(EV_GO, base.evGo);
   }
   const patch = (id, o) => { const x = Object.defineProperties({}, Object.getOwnPropertyDescriptors(ITEMS[id])); delete x._lv; ITEMS[id] = Object.assign(x, o); return ITEMS[id]; };
   function setPin(id, pin) {
@@ -201,6 +203,66 @@
     }));
   }
 
+  const docOf = k => { const d = window.Store.doc(k); return [window.Store.viewSnap(d, '', MODE), d.versions[0].snap]; };
+
+  /* ---------- 開放時間與休館日 ---------- */
+  /* 前臺的場次、兒童廳時段、參加方式、排今天的順序都從 isHoliday／isSummer 判斷，換掉這兩個就全部一致。
+     開館、閉館時間與休館日是官網帶入的固定資料，後臺不能改，前臺維持原本的 */
+  function buildHours() {
+    const [s, o] = docOf('hours'), d = new Date(), today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    window.isHoliday = () => base.holiday() || (!_qs.get('day') && s.days.some(x => x.date === today));
+    window.isSummer = same(s.seasons, o.seasons) ? base.summer : () => s.seasons.some(x => x.from && x.to && x.from <= today && today <= x.to);
+    window.leaveFrom = s.leaveMin === o.leaveMin ? base.leave : () => hm('17:00') - s.leaveMin;
+  }
+
+  /* ---------- 今日活動 ---------- */
+  /* 活動與場次是官網帶入的固定資料；後臺能改的是「帶我去」要到哪個點位。前臺沒有的點位（後臺新增的設施）不放按鈕 */
+  function buildEvents() {
+    const [s, o] = docOf('events'), P = window.Store.docLive('places').places, moved = {};
+    const norm = v => (/^p:/.test(v || '') ? v.split(':')[1] + '-' + v.split(':')[2] : v || '');
+    Object.keys(s.pins).forEach(n => {
+      const id = norm(s.pins[n]); if (id === norm(o.pins[n])) return;
+      const f = id.split('-')[0], i = +id.split('-')[1];
+      if (/^[124]F-\d+$/.test(id) && PLACES[f] && PLACES[f][i] && P[f].some(p => p.id === id)) { EV_GO[n] = ['p:' + f + ':' + i, '']; moved[n] = f + ' ' + PLACES[f][i][1]; } else delete EV_GO[n];
+    });
+    window.evGo = n => { base.goEv(n); if (moved[n] && S.way && S.way.b) { S.way.b.name = moved[n]; render(); } };
+    window.eventSheet = () => { const h = base.evSheet(); return EV_GO[S.evSel] ? h : h.replace(/<button class="tealbtn pickok"[\s\S]*?<\/button>/, ''); };
+  }
+
+  /* ---------- 參觀前先聽 ---------- */
+  function buildPre() {
+    const St = window.Store, [s, o] = docOf('pre'), full = v => Object.assign({ kind: 'voice', no: '', floor: '1F', zone: '', more: [], maint: { on: false }, pin: null }, v), old = ITEMS.pre0;
+    guideItem('pre0', full(s), full(o));
+    /* 前臺原本就有外文、後臺還沒建立的：中文沒改過就留著原本的 */
+    if (ITEMS.pre0 !== old && old.i18n && s.name.zh === o.name.zh && s.text.zh === o.text.zh) { ITEMS.pre0.i18n = Object.assign({}, old.i18n, ITEMS.pre0.i18n); }
+    const rec = s.sign && St.item('signs', s.sign), v = rec && St.viewSnap(rec, St.cur(rec).ex, MODE), seed = window.SEED.signs.find(x => x.id === o.sign), sv0 = seed && St.item('signs', o.sign), v0 = sv0 && sv0.versions[0].snap;
+    const signSame = v && v0 && same([v.src, v.poster, v.dur], [v0.src, v0.poster, v0.dur]);
+    if (signSame && same(s.audio, o.audio)) return;
+    const x = patch('pre0', {}), zh = (s.audio.zh || {}).dur || 105;
+    if (!v) { delete x.sign; delete x.sv; delete x.sp; } else if (!signSame) { const file = v.src.kind === 'file'; x.sign = true; x.sp = pic(v.poster); x.sv = (file && path(/^media:/.test(v.src.url) ? { mid: v.src.url.slice(6) } : { src: v.src.url })) || 'data:,'; }
+    const sd = v ? v.dur || 60 : 0;
+    Object.defineProperty(x, 'd', { configurable: true, enumerable: true, get: () => (S.player && S.player.id === 'pre0' && S.player.sign && sd ? sd : zh), set() {} });
+  }
+
+  /* ---------- 常見問題 ---------- */
+  const FAQ_GO = { offline: ["S.sheet='offline';render()", '去離線預載', 'Go to offline download', 'オフライン保存へ', '오프라인 저장으로'], map: ['openMapHome()', '打開地圖', 'Open map', '地図を開く', '지도 열기'], leave: ["go('leave')", '看離館與交通', 'Leaving & transport', 'お帰りと交通', '퇴관 및 교통'],
+    pre: ['startPre()', '聽參觀前先聽', 'Listen before you visit', '見学前に聴く', '관람 전 듣기'], route: ["go('theme')", '看主題路線', 'See themed routes', 'テーマルートを見る', '테마 경로 보기'], sign: ["goSign('')", '看手語導覽', 'See sign language guide', '手話ガイドを見る', '수어 안내 보기'] };
+  function buildFaq() {
+    const [s, o] = docOf('faq'), S0 = window.Store, L4 = ['zh', 'en', 'ja', 'ko'];
+    fill(FAQ_QA, s.items.map(x => {
+      const i = o.items.findIndex(y => y.id === x.id), y = o.items[i], was = base.faq[i];
+      if (y && same([x.name, x.text, x.tr, x.link], [y.name, y.text, y.tr, y.link])) return was;
+      const keepQ = y && x.name.zh === y.name.zh, keepA = y && x.text.zh === y.text.zh;
+      const q = () => { const t = S.lang !== 'zh' && (x.name[S.lang] || '').trim(); return t ? esc(t) : keepQ ? was[0] : esc(x.name.zh); };
+      const a = () => {
+        const t = S.lang !== 'zh' && (x.text[S.lang] || '').trim(), st = t && S0.trState(x, S.lang), ok = st === 'reviewed' || (st === 'stale' && x.tr[S.lang].s === 'reviewed'), g = FAQ_GO[x.link];
+        const btn = !g ? '' : y && x.link === y.link ? was[1].slice(was[1].indexOf('<br><button')) : '<br><button onclick="' + esc(g[0]) + '">' + g[1 + L4.indexOf(S.lang)] + ' →</button>';
+        return (t ? lines(t).join('<br>') + (ok ? '' : ' ' + AITAG()) : keepA ? was[1].split('<br><button')[0] : lines(x.text.zh).join('<br>')) + btn;
+      };
+      return { [Symbol.iterator]: () => [q(), a()][Symbol.iterator]() };   /* 前臺用 [問題, 答案] 取值；每次畫面重畫照目前的語言給 */
+    }));
+  }
+
   /* ---------- 首頁 ---------- */
   function homeHtml(html) {
     const s = homeSnap, o = homeSeed; if (!s || same(s, o)) return html;
@@ -238,6 +300,7 @@
       Promise.resolve().then(() => { S.heard[ex] = was || new Set(); render(); });   /* tour 會把前面幾則記成聽過，預覽不用 */
     } else if (k === 'sv') { if (signAt[id]) _qs.set('go', 'sign:' + id); else home(); }
     else if (k === 'route') { home(); if (HOME_RT.includes(id)) Promise.resolve().then(() => { S.screen = 'home'; openRoute(id); }); }
+    else if (k === 'home' && { events: 1, faq: 1 }[id]) setTimeout(() => { if (S.screen === 'home') jumpSec(id === 'faq' ? 'secFaq' : 'secEv'); }, 700);
     else if ((k === 'ex' || k === 'tour') && !okEx[id]) home();
   }
 
@@ -247,6 +310,7 @@
     const { okEx, shown } = buildExhibits();
     buildSigns(okEx, shown);
     buildRoutes(shown);
+    buildHours(); buildEvents(); buildPre(); buildFaq();
     homeSnap = St.viewSnap(St.doc('home'), '', MODE); homeSeed = St.doc('home').versions[0].snap;
     /* 手語線照後臺的手語影片清單，每檔展覽都一樣 */
     window.exLines = k => { if (/^demo/.test(k)) return base.exLines(k); const L = base.exLines(k).filter(l => l.key !== 'sign'), l = signs[k]; if (l && l.length && okEx[k] && S.lang === 'zh') L.push({ key: 'sign', kind: 'sign', ids: l }); return L; };
