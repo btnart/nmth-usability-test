@@ -149,8 +149,9 @@
       '<p class="feed__foot" role="status">' + (o.state === 'error' ? icon('alert-circle', 'ic--sm') + '<span>同步失敗：官網沒有回應。目前顯示的是 ' + esc(o.at) + ' 的資料。</span>'
         : o.state === 'busy' ? '<span>正在向官網取得最新資料…</span>' : '<span>來源：本館官網</span><span>・</span><span>最後同步 ' + esc(o.at) + '</span>') + '</p></div>';
   }
-  /* 上架檢核面板。c：Store.guideChecks() 的結果；showErrors：按過上架被擋之後把沒過的標紅 */
-  function checklist(c, showErrors) {
+  /* 上架檢核面板。c：Store.guideChecks() 的結果；showErrors：按過上架被擋之後把沒過的標紅；who：{live 已上架, can 能自己上線} */
+  function checklist(c, showErrors, who) {
+    const w = who || { can: true }, verb = w.live ? '更新' : '上架';
     const total = c.must.length;
     const item = (m, kind) => {
       const inner = icon(kind === 'ok' ? 'check-circle' : kind === 'warn' ? 'alert' : kind === 'error' ? 'alert-circle' : 'circle') + '<span><b>' + esc(m.label) + '</b>' + (kind !== 'ok' && m.todo ? '<small>' + esc(m.todo) + '</small>' : '') + '</span>';
@@ -161,7 +162,7 @@
       '<div class="checklist__bar" aria-hidden="true">' + c.must.map((m, i) => '<i class="' + (i < c.done ? 'is-on' : '') + '"></i>').join('') + '</div>' +
       '<ul>' + c.must.map(m => item(m, m.ok ? 'ok' : showErrors ? 'error' : 'todo')).join('') + '</ul>' +
       (c.advice.length ? '<p class="checklist__sub">提醒（不影響上架）</p><ul>' + c.advice.map(m => item(m, 'warn')).join('') + '</ul>' : '') +
-      '<p class="checklist__foot">' + (c.ready ? (Store.can('publish') ? '必填項目都齊了，可以上架。' : '必填項目都齊了，存草稿後由內容管理者上架。') : '存草稿不受限制；' + (total - c.done) + ' 項補齊後才能上架。') + '</p></section>';
+      '<p class="checklist__foot">' + (c.ready ? (w.can ? '必填項目都齊了，可以' + verb + '。' : '必填項目都齊了，存草稿後由內容管理者' + verb + '。') : '存草稿不受限制；' + (total - c.done) + ' 項補齊後才能' + verb + '。') + '</p></section>';
   }
   /* 檔案列。f：{name,size,dur}；actions：右側按鈕 HTML */
   function fileRow(o) {
@@ -343,7 +344,7 @@
         '<div class="mappick__view"><div class="mappick__stage" id="mp-stage">' + stageHTML() + '</div></div><div class="mappick__side" id="mp-side">' + sideHTML() + '</div></div>';
       const ctl = dialog({
         title: o.title || '設定地圖位置', size: 'xl', lock: true, body,
-        foot: (o.readonly ? '' : btn('清除位置', { variant: 'danger', act: 'mp-clear', disabled: !val })) + '<span class="grow"></span>' + (o.live && !o.readonly ? '<span class="dialog__note">套用後前臺立即更新</span>' : '') + btn(o.readonly ? '關閉' : '取消', { act: 'dlg-close' }) + (o.readonly ? '' : btn('套用位置', { variant: 'primary', act: 'mp-apply' })),
+        foot: (o.readonly ? '' : btn('清除位置', { variant: 'danger', act: 'mp-clear', disabled: !val })) + '<span class="grow"></span>' + (o.note && !o.readonly ? '<span class="dialog__note">' + esc(o.note) + '</span>' : '') + btn(o.readonly ? '關閉' : '取消', { act: 'dlg-close' }) + (o.readonly ? '' : btn('套用位置', { variant: 'primary', act: 'mp-apply' })),
         onAct(a, el, c) {
           if (a === 'mp-apply') { result = val; c.close(); }
           if (a === 'mp-clear') { result = null; c.close(); }
@@ -387,14 +388,16 @@
   }
 
   /* 總覽地圖：一層樓上所有的位置。pins：[{id,x,y,kind(guide|sign|stop|place),tbd,label}]；sel：選取中的 id；act：點圓點的動作
+     edit：{name, at:{x,y}｜null}＝這張圖可以直接放位置，at 是目前位置（可拖曳的大圓點）
      shapes：[{points|x,y}] 疊在圖上的範圍或點（SVG，座標＝底圖像素） */
   function mapView(map, pins, o) {
     o = o || {};
     const pct = (v, t) => (v / t * 100).toFixed(3);
     const svg = o.shapes && o.shapes.length ? '<svg class="mapsvg" viewBox="0 0 ' + map.w + ' ' + map.h + '" aria-hidden="true" focusable="false">' + o.shapes.map(sh => sh.points ? '<polygon class="mapsvg__area" points="' + esc(sh.points) + '"/>' : '<circle class="mapsvg__dot" cx="' + sh.x + '" cy="' + sh.y + '" r="14"/>').join('') + '</svg>' : '';
-    return '<div class="mapview"><img src="' + esc(map.src) + '" alt="' + esc(map.name) + ' 平面圖' + (o.alt ? '，' + esc(o.alt) : '') + '" width="' + map.w + '" height="' + map.h + '">' + svg +
+    const e = o.edit, cur = e && e.at ? '<button type="button" class="pin pin--current" style="--x:' + pct(e.at.x, map.w) + ';--y:' + pct(e.at.y, map.h) + '" aria-label="' + esc(e.name) + ' 的位置，X ' + Math.round(e.at.x) + '，Y ' + Math.round(e.at.y) + '。用方向鍵移動">' + icon('pin') + '</button>' : '';
+    return '<div class="mapview' + (e ? ' is-edit' : '') + '"><img src="' + esc(map.src) + '" alt="' + esc(map.name) + ' 平面圖' + (o.alt ? '，' + esc(o.alt) : '') + '" width="' + map.w + '" height="' + map.h + '">' + svg +
       pins.map(p => { const cls = 'mpin mpin--' + (p.kind || 'guide') + (p.tbd ? ' mpin--tbd' : '') + (p.id === o.sel ? ' is-on' : ''), pos = ' style="--x:' + pct(p.x, map.w) + ';--y:' + pct(p.y, map.h) + '"';
-        return o.act ? '<button type="button" class="' + cls + '"' + pos + ' data-act="' + o.act + '" data-id="' + esc(p.id) + '" aria-label="' + esc(p.label) + (p.tbd ? '，位置待確認' : '') + '" title="' + esc(p.label) + '"' + (p.id === o.sel ? ' aria-current="true"' : '') + '></button>' : '<i class="' + cls + '"' + pos + ' title="' + esc(p.label) + '"></i>'; }).join('') + '</div>';
+        return o.act ? '<button type="button" class="' + cls + '"' + pos + ' data-act="' + o.act + '" data-id="' + esc(p.id) + '" aria-label="' + esc(p.label) + (p.tbd ? '，位置待確認' : '') + '" title="' + esc(p.label) + '"' + (p.id === o.sel ? ' aria-current="true"' : '') + '></button>' : '<i class="' + cls + '"' + pos + ' title="' + esc(p.label) + '"></i>'; }).join('') + cur + '</div>';
   }
   const legend = items => '<div class="legend">' + items.map(([kind, label, tbd]) => '<span class="legend__item"><i class="mpin mpin--' + kind + (tbd ? ' mpin--tbd' : '') + '" aria-hidden="true"></i>' + esc(label) + '</span>').join('') + '</div>';
 

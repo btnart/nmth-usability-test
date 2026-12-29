@@ -110,7 +110,7 @@
   const dlg = (cls, title, body, foot) => '<div class="' + cls + ' sg-static" role="group" aria-label="' + esc(title) + '"><div class="dialog__head"><h3 class="dialog__title">' + esc(title) + '</h3>' + btn('關閉', { variant: 'ghost', icon: 'x', iconOnly: true }) + '</div><div class="dialog__body">' + body + '</div><div class="dialog__foot">' + foot + '</div></div>';
   sec('overlay', '元件', '對話框、抽屜、toast', '對話框只用在需要使用者決定的時候：按鈕寫出動作本身（「下架」而不是「確定」），取消在左、動作在右。抽屜用來看不必離開頁面的東西，例如版本紀錄與前臺預覽。',
     sub('對話框') + '<div class="sg-scrim">' + dlg('dialog', '下架「海濱神姑：海口女巫的天后之路」？', '<p>下架後，觀眾就聽不到、也找不到這一則。</p><p>文字、音檔、翻譯與版本都會保留，之後可以再上架。</p>', btn('取消') + btn('下架', { variant: 'danger-solid' })) + '</div>' +
-    sub('底部說明（.dialog__note）') + '<div class="sg-scrim">' + dlg('dialog', '地圖位置：海濱神姑', '<p>主要按鈕的結果需要先講清楚時，在按鈕左側放一行小字。</p>', btn('清除位置', { variant: 'danger' }) + '<span class="grow"></span><span class="dialog__note">套用後前臺立即更新</span>' + btn('取消') + btn('套用位置', { variant: 'primary' })) + '</div>' +
+    sub('底部說明（.dialog__note）') + '<div class="sg-scrim">' + dlg('dialog', '地圖位置：海濱神姑', '<p>主要按鈕的結果需要先講清楚時，在按鈕左側放一行小字。</p>', btn('清除位置', { variant: 'danger' }) + '<span class="grow"></span><span class="dialog__note">套用後還要存檔</span>' + btn('取消') + btn('套用位置', { variant: 'primary' })) + '</div>' +
     '<div class="row mt-4">' + btn('開啟對話框', { act: 'sg-dialog' }) + btn('開啟確認對話框', { act: 'sg-confirm' }) + btn('開啟抽屜', { act: 'sg-drawer' }) + btn('開啟離開提醒', { act: 'sg-leave' }) + '</div>' +
     sub('抽屜裡的版本紀錄') + box('<div class="verlist">' +
       '<div class="ver is-live"><p class="ver__head">第 3 版' + tag('線上版本', 'ok') + '</p><p class="ver__meta">更新・陳怡君・2026/12/17 10:20</p><div class="ver__act">' + btn('和前一版比對', { sm: true }) + '</div></div>' +
@@ -130,13 +130,13 @@
     sub('提示條') + UI.notice({ text: '目前的身分是「檢視者」，只能查看。需要編輯請洽系統管理員 陳怡君。' }) + UI.notice({ kind: 'ok', title: '803　海濱神姑：海口女巫的天后之路', text: '萬相天后：臺灣媽祖信仰文化特展', action: btn('編輯這一則', { sm: true, icon: 'edit' }) }) + UI.notice({ kind: 'warn', text: '找不到編號 999 的導覽內容。' }) + UI.notice({ kind: 'error', title: '還有 2 項沒完成，不能上架', list: [{ text: '圖片：上傳一張圖片', field: 'x' }, { text: '中文音檔：上傳中文音檔', field: 'x' }] }));
 
   const MAP = { src: '../b/assets-b/map-4f-v2.png', name: '4F', w: 1536, h: 1024 };
-  sec('map', '元件', '地圖選點', '四種方式都能設定位置：點地圖、拖圓點、方向鍵、輸入座標。金圈圓點是正在編輯的位置，灰點是同一層其他已設定的位置，橘點是還要再確認的位置。位置不進版本：已經存過的內容按「套用位置」就上線，按鈕旁固定寫一行「套用後前臺立即更新」。',
+  sec('map', '元件', '地圖選點', '四種方式都能設定位置：點地圖、拖圓點、方向鍵、輸入座標。金圈圓點是正在編輯的位置，灰點是同一層其他已設定的位置，橘點是還要再確認的位置。按鈕旁寫一行套用後會怎樣：導覽內容與手語影片的位置跟著內容存草稿，上架或更新後才上線；路線站點是共用的，套用後前臺立即更新。',
     '<div class="sg-cols">' + box('<div class="minimap">' + UI.miniMap(MAP, { x: 1144, y: 559 }) + '<div class="stack stack--sm"><p class="strong">4F（1144, 559）</p><div>' + btn('調整位置', { icon: 'pin', act: 'sg-map' }) + '</div></div></div>') +
     box('<div class="minimap"><div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div><div class="stack stack--sm"><p class="strong">位置待確認</p><p class="small muted">還沒設定位置的導覽內容照樣可以上架，只是觀眾在地圖上找不到它。</p><div>' + btn('設定位置', { icon: 'pin', act: 'sg-map-new' }) + '</div></div></div>') + '</div>');
 
   /* ---------- 第二批元件 ---------- */
   const PINS = [{ id: 'a', x: 1144, y: 559, kind: 'guide', label: '導覽內容' }, { id: 'b', x: 700, y: 620, kind: 'sign', label: '手語影片' }, { id: 'c', x: 560, y: 640, kind: 'stop', label: '路線站點' }, { id: 'd', x: 300, y: 560, kind: 'guide', tbd: true, label: '位置待確認' }, { id: 'e', x: 980, y: 420, kind: 'place', label: '設施' }];
-  sec('mapview', '元件', '總覽地圖與圖例', '一層樓所有的位置一起看。顏色分類型，菱形是位置待確認；選取中的點外圈加金色。點圓點等於在清單選那一筆。展室範圍用半透明的框疊在圖上。',
+  sec('mapview', '元件', '總覽地圖與圖例', '一層樓所有的位置一起看。顏色分類型，菱形是位置待確認；選取中的點外圈加金色。點圓點等於在清單選那一筆；有權限的人選了之後，圓點變大，可以直接在圖上拖曳或點一下換位置。展室範圍用半透明的框疊在圖上。',
     '<div class="sg-cols">' + box(UI.mapView(MAP, PINS, { sel: 'a', act: 'sg-none' }) + '<div class="mt-3">' + UI.legend([['guide', '導覽內容'], ['sign', '手語影片'], ['stop', '路線站點'], ['place', '設施'], ['guide', '位置待確認', true]]) + '</div>') +
     box(UI.mapView(MAP, [{ id: 'l', x: 1250, y: 507, kind: 'place', label: '展名標籤' }, { id: 'n', x: 1172, y: 511, kind: 'stop', label: '入口' }], { shapes: [{ points: '887,507 1457,507 1457,738 887,738' }] }) + '<div class="mt-3">' + UI.legend([['place', '展名標籤'], ['stop', '展室入口']]) + '</div>') + '</div>');
   sec('tiles', '元件', '數字磚', '待處理的分類與筆數。點一下跳到那一段；數字是 0 時變成綠色。',
@@ -144,7 +144,7 @@
   sec('picklist', '元件', '勾選清單', '在對話框裡從很多筆中挑一筆或多筆。分組標題固定在上方，選取的列整列變色。',
     '<div class="sg-cols">' + box('<div class="picklist"><p class="picklist__group">第一單元</p><label class="picklist__item"><input type="checkbox" checked><span><b>海濱神姑：海口女巫的天后之路</b><small>803・語音導覽</small></span></label><label class="picklist__item is-hover"><input type="checkbox"><span><b>千里眼與順風耳（hover）</b><small>804・語音導覽</small></span></label><label class="picklist__item"><input type="checkbox" disabled><span><b>不能選的項目</b><small>文字導覽</small></span></label></div>') +
     box('<div class="picklist" role="radiogroup" aria-label="範例"><label class="picklist__item"><input type="radio" name="sg-pk" checked><span><b>臺灣原住民族</b><small>第一單元・也在 臺灣的故事 精華路線</small></span></label><label class="picklist__item"><input type="radio" name="sg-pk"><span><b>大航海時代</b><small>第二單元</small></span></label></div>') + '</div>');
-  sec('dragrow', '元件', '可拖曳排序的列', '左邊的把手可以拖曳；鍵盤與報讀軟體用同一列的上移、下移按鈕。拖曳中的列變淡，放下的位置上方出現一條線。',
+  sec('dragrow', '元件', '可拖曳排序的列', '左邊的把手可以拖曳；鍵盤與報讀軟體用同一列的上移、下移按鈕。拖曳中的列變淡，放下的位置出現一條線。導覽結構還可以拖到別的單元：放在某一列的上半是排在它前面、下半是後面，放在單元標題上就是排到那個單元的第一則。',
     '<div class="card"><div class="tablewrap"><table class="table"><thead><tr><th scope="col">站序</th><th scope="col">站點</th><th scope="col">建議停留</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' +
     [['1', '臺灣原住民族', '', 4], ['2', '大航海時代（拖曳中）', 'is-dragging', 3], ['3', '清帝國時期（放下的位置）', 'is-dropover', 5]].map(([n, name, cls, m]) => '<tr class="' + cls + '"><td class="nowrap"><span class="handle" aria-hidden="true">' + icon('grip') + '</span><span class="table__no">' + n + '</span></td><td>' + esc(name) + '</td><td>' + input({ id: 'sg-stay-' + n, value: m, type: 'number', cls: 'input--xs', attrs: { 'aria-label': '建議停留分鐘' } }) + ' <span class="small muted">分</span></td><td class="table__act">' + btn('上移', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, disabled: n === '1' }) + btn('下移', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true }) + '</td></tr>').join('') + '</tbody></table></div></div>');
   const QR_DEMO = '<svg class="qrcard__img" viewBox="0 0 29 29" aria-hidden="true"><rect width="29" height="29" fill="white"/><path d="M4 4h7v7H4zM18 4h7v7h-7zM4 18h7v7H4zM13 13h3v3h-3zM18 18h2v2h-2zM22 22h3v3h-3zM13 4h2v3h-2zM4 13h3v2H4z" fill="black"/></svg>';
@@ -161,16 +161,16 @@
       '<div class="pagehead__actions"><span class="savestate savestate--dirty">' + icon('alert-circle', 'ic--sm') + '有未儲存的修改</span>' + btn('版本紀錄', { variant: 'ghost', icon: 'history' }) + '<span class="divider-v" aria-hidden="true"></span>' + btn('下架') + btn('存草稿') + btn('更新', { variant: 'primary' }) + '</div></div>', 'sg-box--bg'));
 
   /* ---------- 第四批：批次操作、密碼欄、版面 ---------- */
-  sec('bulk', '表格', '勾選與批次操作列', '只有能上下架的人看得到勾選欄。勾了才出現操作列，列出選了幾則；按下去先跳確認，寫出會處理幾則、哪幾則略過與原因。操作欄的文字鈕與圖示鈕置中對齊。',
+  sec('bulk', '表格', '勾選與批次操作列', '只有能上下架的人看得到勾選欄。勾了才出現操作列，黏在視窗底部，不推動列表，捲到哪裡都看得到；按下去先跳確認，寫出會處理幾則、哪幾則略過與原因。操作欄的文字鈕與圖示鈕置中對齊。',
     '<div class="card"><div class="card__head"><h3 class="card__title">導覽結構</h3><span class="card__meta">5 則導覽內容</span></div>' +
-    '<div class="bulkbar" role="region" aria-label="批次上下架"><span class="bulkbar__count">已選 2 則</span>' + btn('取消選取', { variant: 'ghost', sm: true }) + '<span class="grow"></span>' + btn('下架選取的', { sm: true }) + btn('上架選取的', { sm: true }) + '</div>' +
     '<div class="tablewrap"><table class="table"><caption class="sr-only">批次操作範例</caption><thead><tr><th scope="col" class="table__pick"><label class="check"><input type="checkbox"><span class="sr-only">全選</span></label></th><th scope="col">編號</th><th scope="col">名稱</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' +
     [['is-selected', '803', '海濱神姑', tag('草稿', ''), true], ['is-selected', '806', '湄洲祖廟', tag('已下架', 'outline'), true], ['', '807', '天上聖母', tag('已上架', 'ok'), false]].map(([c, no, n, s, on]) => '<tr' + (c ? ' class="' + c + '"' : '') + '><td class="table__pick"><label class="check"><input type="checkbox"' + (on ? ' checked' : '') + '><span class="sr-only">選取 ' + n + '</span></label></td><td><span class="table__no">' + no + '</span></td><td><a class="table__name" href="#bulk">' + n + '</a></td><td>' + s + '</td><td class="table__act"><a class="btn btn--ghost btn--sm" href="#bulk">編輯</a>' + btn('刪除 ' + n, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true }) + '</td></tr>').join('') +
-    '</tbody></table></div></div>');
+    '</tbody></table></div>' +
+    '<div class="bulkbar" role="region" aria-label="批次上下架"><span class="bulkbar__count">已選 2 則</span>' + btn('取消選取', { variant: 'ghost', sm: true }) + '<span class="grow"></span>' + btn('下架選取的', { sm: true }) + btn('上架選取的', { sm: true }) + '</div>' + '</div>');
   sec('pwfield', '表單', '密碼欄', '登入、新增帳號、重設密碼共用。預設遮蔽，右側按鈕切換顯示，報讀軟體念「顯示密碼」並讀出按下狀態。',
     states(cell('遮蔽（預設）', field('初始密碼', UI.pwField({ id: 'sg-pw-1', value: 'sample2026a', cls: 'mono' }), { id: 'sg-pw-1' }), 'w'), cell('顯示', field('初始密碼', UI.pwField({ id: 'sg-pw-2', value: 'sample2026a', cls: 'mono', show: true }), { id: 'sg-pw-2' }), 'w')));
   sec('layout', '版面', '版面元件', '頁面骨架用的幾個 class：工具列、編輯頁兩欄、欄位並排、長文、項目符號清單。',
-    spec('工具列', '.toolbar ／ .toolbar__grow：搜尋、篩選放左邊，次要動作推到最右', box('<div class="toolbar">' + UI.search({ id: 'sg-tb-q', label: '搜尋', value: '', placeholder: '搜尋名稱' }) + chip('缺音檔', false, { n: 3 }) + chip('缺翻譯', true, { n: 5 }) + '<span class="toolbar__grow"></span>' + select({ id: 'sg-tb-s', label: '狀態', value: '', options: [['', '全部狀態']] }) + '</div>')) +
+    spec('工具列', '.toolbar ／ .toolbar__grow：搜尋、篩選放左邊，次要動作推到最右；下拉選單要寫標籤時用 .toolfield，標籤放在選單左邊', box('<div class="toolbar">' + UI.search({ id: 'sg-tb-q', label: '搜尋', value: '', placeholder: '搜尋名稱' }) + chip('缺音檔', false, { n: 3 }) + chip('缺翻譯', true, { n: 5 }) + '<span class="toolbar__grow"></span>' + select({ id: 'sg-tb-s', label: '狀態', value: '', options: [['', '全部狀態']] }) + '</div>')) +
     spec('編輯頁兩欄', '.editgrid ／ .editgrid__rail：左邊表單，右邊上架檢核（捲動時固定）', box('<div class="editgrid"><div><div class="card"><div class="card__head"><h3 class="card__title">基本資料</h3></div><div class="card__body"><p class="muted">表單卡片依序往下排。</p></div></div></div><aside class="editgrid__rail"><div class="card"><div class="card__body"><p class="strong">上架檢核</p><p class="small muted">3 / 6 項完成</p></div></div></aside></div>', 'sg-box--bg')) +
     spec('欄位並排', '.fieldrow（兩欄）／ .fieldrow--3（三欄）', box('<div class="fieldrow">' + field('樓層', select({ id: 'sg-fr-1', value: '2F', options: [['2F', '2F']] }), { id: 'sg-fr-1' }) + field('展區', input({ id: 'sg-fr-2', value: '臺灣，交會之島' }), { id: 'sg-fr-2' }) + '</div><div class="fieldrow fieldrow--3">' + field('最少字數', input({ id: 'sg-fr-3', value: '10' }), { id: 'sg-fr-3' }) + field('有效天數', input({ id: 'sg-fr-4', value: '90' }), { id: 'sg-fr-4' }) + field('鎖定時間', input({ id: 'sg-fr-5', value: '15' }), { id: 'sg-fr-5' }) + '</div>')) +
     spec('長文', '.prose：保留換行、行高放寬、一行最多 72 字', box('<p class="prose">媽祖信仰隨著移民渡海來臺。\n各地廟宇的神像、旗幟與文書，留下了信眾與神明往來的痕跡。</p>')) +
@@ -232,7 +232,7 @@
     'sg-leave': () => UI.dialog({ title: '還有修改沒有儲存', lock: true, body: '<p>離開這一頁，剛才的修改就會不見。</p>', foot: btn('留在這一頁', { act: 'dlg-close', attrs: { 'data-autofocus': true } }) + '<span class="grow"></span>' + btn('不儲存，直接離開', { variant: 'danger', act: 'dlg-close' }) + btn('存草稿後離開', { variant: 'primary', act: 'dlg-close' }) }),
     'sg-toast': () => UI.toast('草稿已儲存（第 4 版）'),
     'sg-toast-err': () => UI.toast('編號 803 重複了，換一個才能儲存', { kind: 'error' }),
-    'sg-map': () => UI.mapPicker({ title: '地圖位置：海濱神姑', maps, floors: ['2F', '4F'], value: { floor: '4F', x: 1144, y: 559 }, others, live: true }).then(p => { if (p !== undefined) UI.toast(p ? '位置：' + p.floor + '（' + Math.round(p.x) + ', ' + Math.round(p.y) + '）' : '位置已清除'); }),
+    'sg-map': () => UI.mapPicker({ title: '地圖位置：海濱神姑', maps, floors: ['2F', '4F'], value: { floor: '4F', x: 1144, y: 559 }, others, note: '套用後還要存檔' }).then(p => { if (p !== undefined) UI.toast(p ? '位置：' + p.floor + '（' + Math.round(p.x) + ', ' + Math.round(p.y) + '）' : '位置已清除'); }),
     'sg-map-new': () => UI.mapPicker({ title: '地圖位置：新的導覽內容', maps, floors: ['2F', '4F'], defaultFloor: '4F', value: null, others }).then(p => { if (p) UI.toast('位置：' + p.floor + '（' + Math.round(p.x) + ', ' + Math.round(p.y) + '）'); }),
   };
   acts['pw-show'] = el => UI.pwToggle(el);
