@@ -40,7 +40,7 @@ const code = [
   block('const MAPS={', 'const PINS='), '*/',
   block('const PERM_GUIDE_PINS={', "Object.assign(PINS['2F'],RS_PINS)"),
   block('SIGN_EXTRA.forEach(v=>{ const id=\'sg\'+v.no, f=', "  PINS['2F'][id]=[base[0]"),
-  block('const FACS='), block('const ROOMS4='), block('const ENTRY='), block('const LANDMARKS='), block('const ELEV='),
+  block('const FACS='), block('const ROOMS4='), block('const ZJ_PLAN=', "  +'<g transform="), block('const ENTRY='), block('const LANDMARKS='), block('const ELEV='),
   block('const PLACES='),
   block('const FINDERS='), block('const SITE_TO_ENT={', '  7:{p:'), block('const EXIT_SAY='), block('const SITE_DOOR='),
   'const _qs={get:()=>null}; let __hol=false; const isHoliday=()=>__hol, nowMin=()=>0, hm=t=>{const [h,m]=t.split(":");return h*60+ +m;};',
@@ -50,7 +50,7 @@ const code = [
   block('const LANGS = {'),
   `const evWeekday=todayEvents(); __hol=true; const evHoliday=todayEvents();
    return {ITEMS,EXHIBITIONS,RS_LISTEN,RS_MUST,RS_TOUCH,RS_PINS,ROUTES,PERM_UNITS,PERM_UNIT_TXT,PERM_GUIDE,SIGN_EXTRA,PERM_SIGN_IDS,RS_GUIDE,
-     PERM_I18N,AUD_SET,ZJ_TW,ZJ_EN,REVIEWS,MAPS,PINS,PERM_GUIDE_PINS,FACS,ROOMS4,ENTRY,ENTRY4,LANDMARKS,ELEV,PLACES,EV_GO,FAQ_QA,LANGS,evWeekday,evHoliday,FINDERS,SITE_TO_ENT,EXIT_SAY,SITE_DOOR};`,
+     PERM_I18N,AUD_SET,ZJ_TW,ZJ_EN,REVIEWS,MAPS,PINS,PERM_GUIDE_PINS,FACS,ROOMS4,ZJ_PLAN,ENTRY,ENTRY4,LANDMARKS,ELEV,PLACES,EV_GO,FAQ_QA,LANGS,evWeekday,evHoliday,FINDERS,SITE_TO_ENT,EXIT_SAY,SITE_DOOR};`,
 ].join('\n');
 
 const F = new Function(code)();
@@ -156,7 +156,7 @@ const SEED = {
   langs: Object.entries(F.LANGS).map(([k, [n, tag]]) => ({ k, n, tag })),
   tracks: [{ k: 'zh', n: '中文', ui: 'zh' }, { k: 'en', n: '英文', ui: 'en' }, { k: 'ja', n: '日文', ui: 'ja' }, { k: 'ko', n: '韓文', ui: 'ko' }, { k: 'tw', n: '臺灣台語', ui: '' }, { k: 'hak', n: '客語', ui: '' }],
   exhibits, guides, signs, routes, stops, pre, faq, events,
-  maps, pins, rooms: F.ROOMS4, entries: F.ENTRY, entries4: F.ENTRY4, landmarks: F.LANDMARKS, elevators: F.ELEV,
+  maps, pins, rooms: F.ROOMS4, zjPlan: F.ZJ_PLAN, entries: F.ENTRY, entries4: F.ENTRY4, landmarks: F.LANDMARKS, elevators: F.ELEV,
   /* 前臺說明文字裡的括號備註不帶進後臺：改成 tbd 旗標（第 6 欄），說明只留給觀眾看的那一句 */
   finders: F.FINDERS, siteDoor: F.SITE_DOOR,
   /* 全區點位的走法：進館（往 8 號門）與離館（從 6 號門出來），key 是 PLACES.site 的索引 */
@@ -327,6 +327,7 @@ events: ${rows(SEED.events)},
 maps: ${JSON.stringify(SEED.maps)},
 pins: ${JSON.stringify(SEED.pins)},
 rooms: ${JSON.stringify(SEED.rooms)},
+zjPlan: ${JSON.stringify(SEED.zjPlan)},
 entries: ${JSON.stringify(SEED.entries)},
 entries4: ${JSON.stringify(SEED.entries4)},
 landmarks: ${JSON.stringify(SEED.landmarks)},

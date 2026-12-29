@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const { esc, icon, btn, tag, field, input, textarea, select, seg, toggle } = UI;
-  const { Editor, diffBy, listHead, moveBtns, refocusMove } = KIT;
+  const { Editor, diffBy, listHead, moveBtns, refocusMove, planOver } = KIT;
   const st = () => Store.state;
   const uid = p => p + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
   const crumbs = label => () => [{ label: '地圖與點位' }, { label }];
@@ -11,8 +11,8 @@
   const TYPES = { info: '服務臺', door: '入口', exit: '出口', elev: '電梯', stair: '樓梯', wc: '廁所', bag: '寄物', spot: '景點', kids: '兒童廳', train: '火車劇場', shop: '商店', cafe: '餐飲', park: '停車場', bus: '公車站', bike: 'YouBike', taxi: '計程車' };
   const FINDERS = { ex: '找展覽', gate: '找出入口', wc: '找廁所', elev: '找電梯', stair: '找樓梯', info: '找服務臺', bag: '找寄物' };
   /* 在一張圖上選一個點；回傳 [x,y]｜undefined */
-  async function pickXY(title, floor, cur, others, ro) {
-    const p = await UI.mapPicker({ title, maps: st().maps, floors: [floor], defaultFloor: floor, value: cur ? { floor, x: cur[0], y: cur[1] } : null, others: (others || []).map(o => ({ floor, x: o[0], y: o[1] })), readonly: ro });
+  async function pickXY(title, floor, cur, others, ro, rooms) {
+    const p = await UI.mapPicker({ title, maps: st().maps, floors: [floor], defaultFloor: floor, value: cur ? { floor, x: cur[0], y: cur[1] } : null, others: (others || []).map(o => ({ floor, x: o[0], y: o[1] })), over: f => planOver(f, rooms), readonly: ro });
     if (p === undefined || ro) return undefined;
     return p ? [Math.round(p.x), Math.round(p.y)] : null;
   }
@@ -47,10 +47,25 @@
      樓層底圖與展室
      ===================================================================== */
   const FLOORS = ['site', '1F', '2F', '4F'];
+  const planText = (rooms, k) => { const p = Store.planOf(rooms, k); return !p ? '' : p.builtin ? p.name : p.name + '（中心 ' + Math.round(p.at.x) + ', ' + Math.round(p.at.y) + '，寬 ' + Math.round(p.at.w) + '，' + p.at.rot + ' 度）'; };
+  /* 剛上傳時：整張圖放進展室、置中 */
+  function planHome(area, img) {
+    const q = area.trim().split(/\s+/).map(a => a.split(',').map(Number)), X = q.map(a => a[0]), Y = q.map(a => a[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.round(Math.min(x1 - x0, (y1 - y0) * img.w / img.h) * 10) / 10, rot: 0 };
+  }
+  const planPins = k => Store.guidesOf(k).map(g => Store.pin(g.id)).filter(p => p && p.floor === '4F');
+  async function planAlign(k) {
+    const r = FL.d.rooms[k], p = Store.planOf(FL.d.rooms, k); if (!p || p.builtin) return;
+    const src = Store.fileSrc(p); if (!src) { UI.toast('找不到圖檔，請重新上傳', { kind: 'error' }); return; }
+    const live = Store.docLive('floors').rooms[k].area, area = validArea(r.area) ? r.area : live, n = planPins(k).length;
+    const v = await UI.planAligner({ title: '對齊平面圖：' + r.name, map: st().maps['4F'], area, src, img: p, value: p.at, home: planHome(area, p), others: planPins(k), readonly: FL.ro(), note: '對齊時圖會半透明，前臺顯示原本的顏色。' + (n ? '灰色小點是這檔展覽的導覽點位，不會跟著圖移動。' : '') });
+    if (!v || JSON.stringify(v) === JSON.stringify(p.at)) return;
+    r.plan = Object.assign({}, p, { at: v }); App.paint(true); FL.live(); if (n) UI.toast('平面圖位置改好了。導覽點位沒有跟著移動，存檔後到「導覽點位」確認');
+  }
   const FL = Editor({ kind: 'doc', key: 'floors', noUnpublish: true, title: () => '樓層底圖與展室', crumbs: crumbs('樓層底圖與展室'),
     diff: diffBy([].concat(
       FLOORS.map(f => ['底圖（' + f + '）', s => s.maps[f].file + '・' + s.maps[f].name + (s.maps[f].scale ? '・' + s.maps[f].scale : '')]),
-      ['zj', 'asia'].map(k => ['展室（' + k + '）', s => { const r = s.rooms[k]; return [r.name, '範圍 ' + r.area, '展名標籤 ' + xy(r.label), '入口 ' + xy(r.entry), r.tip, r.plan ? r.plan.name : ''].join('｜'); }]),
+      ['zj', 'asia'].map(k => ['展室（' + k + '）', s => { const r = s.rooms[k]; return [r.name, '範圍 ' + r.area, '展名標籤 ' + xy(r.label), '入口 ' + xy(r.entry), r.tip, planText(s.rooms, k)].join('｜'); }]),
       [['2F 常設展入口', s => xy(s.entry2F)]])) });
   const validArea = a => /^\s*(\d+(\.\d+)?,\d+(\.\d+)?\s+){2,}\d+(\.\d+)?,\d+(\.\d+)?\s*$/.test(a || '');
   function floorsBody() {
@@ -62,25 +77,35 @@
         '<td class="table__act">' + (ro ? '' : UI.filePick('更換', { sm: true, accept: 'image/png,image/jpeg,image/svg+xml', act: 'fm-file', data: { f }, aria: '更換 ' + m.name + ' 底圖' })) + '</td></tr>'; }).join('') + '</tbody></table></div></div></section>';
     const R = d.rooms, shapes = Object.values(R).filter(r => validArea(r.area)).map(r => ({ points: r.area }));
     const pins = [].concat(...Object.entries(R).map(([k, r]) => [{ id: k + '-label', x: r.label[0], y: r.label[1], kind: 'place', label: r.name + ' 展名標籤' }, { id: k + '-entry', x: r.entry[0], y: r.entry[1], kind: 'stop', label: r.name + ' 入口' }]));
-    const room = (k, r) => '<div class="card mt-4"><div class="card__head"><h3 class="card__title">' + esc(r.name) + '</h3><span class="card__meta">4F</span></div><div class="card__body">' +
+    const exOf = k => { const e = st().exhibits.find(x => x.id === k); return e ? e.feed.name.split('：')[0] : ''; };
+    const noRoom = st().exhibits.filter(e => e.feed.floor === '4F' && !R[e.id]).map(e => '「' + e.feed.name.split('：')[0] + '」');
+    const room = (k, r) => '<div class="card mt-4"><div class="card__head"><h3 class="card__title">' + esc(r.name) + '</h3><span class="card__meta">4F' + (exOf(k) ? '・' + esc(exOf(k)) : '') + '</span></div><div class="card__body">' +
       '<div class="fieldrow">' + field('展室名稱', input({ id: 'rm-n-' + k, value: r.name, bind: 'rooms.' + k + '.name', disabled: ro, attrs: { maxlength: 20 } }), { id: 'rm-n-' + k }) +
       field('出電梯方向提示', input({ id: 'rm-t-' + k, value: r.tip, bind: 'rooms.' + k + '.tip', disabled: ro, attrs: { maxlength: 40 } }), { id: 'rm-t-' + k }) + '</div>' +
       '<div class="mt-4">' + field('展室範圍', input({ id: 'rm-a-' + k, value: r.area, bind: 'rooms.' + k + '.area', disabled: ro, error: !validArea(r.area), hint: 1 }), { id: 'rm-a-' + k, error: validArea(r.area) ? '' : '至少三個點，格式「x,y x,y x,y」', hint: '依序填範圍的角落座標，地圖上的框會跟著變。' }) + '</div>' +
       '<div class="row mt-4">' + btn('展名標籤 ' + xy(r.label), { sm: true, icon: 'pin', act: 'rm-pos', data: { k, p: 'label' }, disabled: ro && false }) + btn('入口 ' + xy(r.entry), { sm: true, icon: 'pin', act: 'rm-pos', data: { k, p: 'entry' } }) + '</div>' +
-      '<div class="mt-4">' + UI.fileRow({ icon: 'file', title: '展櫃平面圖', file: r.plan, blank: '沒有展櫃平面圖', actions: ro ? '' : UI.filePick(r.plan ? '更換' : '上傳', { sm: true, accept: 'image/*,.svg,.pdf', act: 'rm-plan', data: { k }, aria: (r.plan ? '更換' : '上傳') + r.name + '展櫃平面圖' }) + (r.plan ? btn('移除展櫃平面圖', { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'rm-plan-remove', data: { k } }) : '') }) + '</div></div></div>';
+      '<div class="mt-4">' + (pl => UI.fileRow({ icon: 'file', title: '展櫃平面圖', file: pl, blank: '還沒有平面圖。支援 PNG、JPG、SVG', actions: (pl && !pl.builtin ? btn(ro ? '查看位置' : '調整位置', { sm: true, icon: 'pin', act: 'rm-plan-align', data: { k }, aria: (ro ? '查看' : '調整') + r.name + '平面圖的位置' }) : '') + (ro ? '' : UI.filePick(pl ? '更換' : '上傳', { sm: true, accept: '.png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml', act: 'rm-plan', data: { k }, aria: (pl ? '更換' : '上傳') + r.name + '展櫃平面圖' }) + (pl ? btn('移除展櫃平面圖', { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'rm-plan-remove', data: { k } }) : '')) }))(Store.planOf(d.rooms, k)) + '</div></div></div>';
     const rooms = '<section class="card"><div class="card__head"><h2 class="card__title">特展室</h2><span class="card__meta">地圖上的展室框、展名與入口</span></div><div class="card__body"><div class="split"><div class="split__sticky stack stack--sm">' +
-      UI.mapView(st().maps['4F'], pins, { shapes, alt: '框起來的是特展室範圍' }) + UI.legend([['place', '展名標籤'], ['stop', '展室入口']]) + '</div><div>' + Object.entries(R).map(([k, r]) => room(k, r)).join('') + '</div></div></div></section>';
+      UI.mapView(st().maps['4F'], pins, { shapes, over: planOver('4F', R), alt: '框起來的是特展室範圍' }) + UI.legend([['place', '展名標籤'], ['stop', '展室入口']]) + '</div><div>' + Object.entries(R).map(([k, r]) => room(k, r)).join('') + (noRoom.length ? '<div class="mt-4">' + UI.notice({ text: noRoom.join('、') + '還沒有展室，先不能放平面圖。' }) + '</div>' : '') + '</div></div></div></section>';
     const e2 = '<section class="card"><div class="card__head"><h2 class="card__title">2F 常設展入口</h2></div><div class="card__body"><div class="row"><span>' + esc(st().maps['2F'].name) + ' ' + xy(d.entry2F) + '</span>' + btn(ro ? '查看位置' : '調整位置', { sm: true, icon: 'pin', act: 'e2-pos' }) + '</div></div></section>';
     return maps + rooms + e2;
   }
   docPage('maps', FL, floorsBody, {
-    preview: () => ({ go: 'map:4F', label: '地圖・4F', fixed: '平面圖與展室' }),
+    preview: () => ({ go: 'map:4F', label: '地圖・4F', fixed: '底圖、展室名稱與範圍' }),
     files: {
       'fm-file'(f, el) { const k = el.dataset.f; UI.readImage(f).then(m => { const mid = Store.addMedia(m); Object.assign(FL.d.maps[k], { src: Store.imgSrc({ mid }), file: m.name, w: m.w, h: m.h }); App.paint(true); FL.live(); UI.toast(FL.d.maps[k].name + ' 底圖已換成 ' + m.name + '，按「更新」後前臺才會換'); }).catch(e => UI.toast(e.message, { kind: 'error' })); },
-      'rm-plan'(f, el) { FL.d.rooms[el.dataset.k].plan = { name: f.name, size: f.size }; App.paint(true); FL.live(); },
+      'rm-plan'(f, el) {
+        const k = el.dataset.k, r = FL.d.rooms[k], doc = FL.d;
+        UI.readPlan(f).then(m => {
+          if (FL.d !== doc) return;   /* 讀檔時離開了這一頁 */
+          r.plan = { mid: Store.addMedia(m), name: m.name, size: m.size, w: m.w, h: m.h, at: planHome(validArea(r.area) ? r.area : Store.docLive('floors').rooms[k].area, m) };
+          App.paint(true); FL.live(); planAlign(k);
+        }).catch(e => UI.toast(e.message, { kind: 'error' }));
+      },
     },
     acts: {
-      async 'rm-pos'(el) { const r = FL.d.rooms[el.dataset.k], k = el.dataset.p, p = await pickXY(r.name + (k === 'label' ? ' 展名標籤' : ' 入口'), '4F', r[k], [], FL.ro()); if (!p) return; r[k] = p; App.paint(true); FL.live(); },
+      async 'rm-pos'(el) { const r = FL.d.rooms[el.dataset.k], k = el.dataset.p, p = await pickXY(r.name + (k === 'label' ? ' 展名標籤' : ' 入口'), '4F', r[k], [], FL.ro(), FL.d.rooms); if (!p) return; r[k] = p; App.paint(true); FL.live(); },
+      'rm-plan-align'(el) { planAlign(el.dataset.k); },
       'rm-plan-remove'(el) { FL.d.rooms[el.dataset.k].plan = null; App.paint(true); FL.live(); },
       async 'e2-pos'() { const p = await pickXY('2F 常設展入口', '2F', FL.d.entry2F, [], FL.ro()); if (!p) return; FL.d.entry2F = p; App.paint(true); FL.live(); },
     },

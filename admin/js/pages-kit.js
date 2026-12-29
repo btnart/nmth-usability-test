@@ -85,16 +85,19 @@
   function pinCard(o) {
     const p = o.p, tbd = !p || !!p.tbd, m = p && st().maps[p.floor];
     return '<section class="card" id="f-pin" tabindex="-1"><div class="card__head"><h2 class="card__title">地圖位置</h2><span class="card__meta">跟著' + o.what + '一起存草稿，上架或更新後才上線</span></div><div class="card__body"><div class="minimap">' +
-      (p ? UI.miniMap(m, p) : '<div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div>') +
+      (p ? UI.miniMap(m, p, planOver(p.floor)) : '<div class="minimap__blank">' + icon('pin', 'ic--lg') + '</div>') +
       '<div class="stack stack--sm"><p class="strong">' + (p ? esc(m.name) + '（' + p.x + ', ' + p.y + '）' : '位置待確認') + (p && tbd ? ' ' + tag('位置待確認', 'warn') : '') + '</p>' +
       (tbd ? '<p class="small muted">' + (p ? '這是暫定的位置，到現場確認後按「確認位置」套用，就會變成已指定。' : '沒有位置照樣可以上架，只是觀眾在地圖上找不到它。') + '</p>' : '') +
       '<div>' + btn(o.ro ? '查看地圖' : p && !tbd ? '調整位置' : p ? '確認位置' : '設定位置', { icon: 'pin', act: 'pin-edit', disabled: o.ro && !p }) + '</div></div></div></div></section>';
   }
+  /* 4F 地圖要疊的展櫃平面圖。設定位置時看最近存的那一版；沒有權限看草稿的身分看已上線的版本 */
+  const planRooms = () => Store.viewSnap(Store.doc('floors'), '', 'draft').rooms;
+  const planOver = (floor, rooms) => (floor === '4F' ? Object.keys(rooms || planRooms()).map(k => Store.planSvg(rooms || planRooms(), k)).join('') : '');
   const pinOthers = exceptId => Store.allPins().filter(([id]) => id !== exceptId).map(([, p]) => ({ floor: p.floor, x: p.x, y: p.y, tbd: !!p.tbd }));
   /* 打開同一個地圖選點元件，只負責選位置，怎麼存由呼叫的頁面決定。o.note：按鈕旁說明套用後會怎樣。
      回傳 Promise<{floor,x,y}｜null（清除）｜undefined（取消或唯讀）> */
   async function pinEdit(o) {
-    const p = await UI.mapPicker({ title: '地圖位置：' + o.title, maps: st().maps, floors: ['site', '1F', '2F', '4F'], defaultFloor: o.floor || '2F', value: o.value, others: pinOthers(o.id), readonly: o.ro, note: o.note });
+    const p = await UI.mapPicker({ title: '地圖位置：' + o.title, maps: st().maps, floors: ['site', '1F', '2F', '4F'], defaultFloor: o.floor || '2F', value: o.value, others: pinOthers(o.id), over: planOver, readonly: o.ro, note: o.note });
     return p === undefined || o.ro ? undefined : Store.cleanPin(p);
   }
 
@@ -210,5 +213,5 @@
     return E;
   }
 
-  window.KIT = { ListOrder, AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
+  window.KIT = { ListOrder, AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, planOver, planRooms, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
 })();

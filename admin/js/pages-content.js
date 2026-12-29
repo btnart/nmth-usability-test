@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const { esc, icon, btn, tag, field, input, textarea, select, seg, chip } = UI;
-  const { Editor, ListOrder, ML, diffBy, mlRows, trRows, pinCard, pinEdit, listHead, moveBtns, refocusMove } = KIT;
+  const { Editor, ListOrder, ML, diffBy, mlRows, trRows, pinCard, pinEdit, planOver, planRooms, listHead, moveBtns, refocusMove } = KIT;
   const st = () => Store.state;
   const langName = k => st().langs.find(l => l.k === k).n;
   const statusTag = rec => PX.statusTag(rec);
@@ -461,7 +461,7 @@
   function pinsMap(items) {
     const sel = items.find(x => x.id === PV.sel), can = pvCan(sel), pos = sel && pvPos(sel);
     const pins = items.filter(x => x.floor === PV.floor && x.p && !(can && x.id === PV.sel) && PV.kinds[x.kind] && (!PV.tbd || x.tbd)).map(x => ({ id: x.id, x: x.p.x, y: x.p.y, kind: x.kind, tbd: x.tbd, label: KIND[x.kind] + '：' + x.name }));
-    return UI.mapView(st().maps[PV.floor], pins, { sel: PV.sel, act: 'pv-sel', edit: can ? { name: sel.name, at: pos && pos.floor === PV.floor ? pos : null } : null });
+    return UI.mapView(st().maps[PV.floor], pins, { over: planOver(PV.floor), sel: PV.sel, act: 'pv-sel', edit: can ? { name: sel.name, at: pos && pos.floor === PV.floor ? pos : null } : null });
   }
   const pvLive = it => { const can = Store.canGo(it.rec, it.ex); return (can ? '到編輯頁' : '') + PX.goLive(it.rec, can); };
   function pinsDetail(sel) {
@@ -533,7 +533,7 @@
         chip('只看位置待確認', PV.tbd, { act: 'pv-tbd', n: tbdN }) + '<span class="toolbar__grow"></span>' + UI.search({ id: 'pv-q', label: '搜尋位置', value: PV.q, placeholder: '搜尋名稱', act: 'pv-q' }) + '</div>' +
         (tbdN || otherTbd ? UI.notice({ kind: 'warn', text: (tbdN ? '這一層有 ' + tbdN + ' 筆位置待確認' + (otherTbd ? '，其他樓層還有 ' + otherTbd + ' 筆' : '') + '。' + (items.some(pvCan) ? '在清單選一筆，直接在地圖上放好位置。' : '') : '這一層的位置都確認了，其他樓層還有 ' + otherTbd + ' 筆位置待確認。') }) : '') +
         '<div class="split"><div class="split__sticky stack stack--sm"><div id="pv-map">' + pinsMap(items) + '</div>' +
-        UI.legend([['guide', '導覽內容'], ['sign', '手語影片'], ['stop', '路線站點'], ['guide', '位置待確認（暫定位置）', true]]) + '</div>' +
+        UI.legend([['guide', '導覽內容'], ['sign', '手語影片'], ['stop', '路線站點'], ['guide', '位置待確認（暫定位置）', true]]) + (PV.floor === '4F' && planOver('4F') !== planOver('4F', Store.docLive('floors').rooms) ? '<p class="small muted">圖上的展櫃平面圖是草稿，還沒更新到前臺。</p>' : '') + '</div>' +
         '<div id="pv-side">' + pinsSide(items, list) + '</div></div></div>';
     },
     acts: {

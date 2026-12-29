@@ -2549,6 +2549,7 @@ function facClose(){ S.facFind=null; S._gateEx=null; if(String(S.mapSel||'').sta
 /* 2026-11-25 留言：特展內的地圖——展區以外轉成灰階，只有特展室保留原色，焦點留在這檔展覽，跟全館地圖做出區隔。
    做法：底圖整張灰階，上面再疊一張只剪出展區的彩色底圖；萬相天后的展櫃線稿不在焦點展區時也一起轉灰 */
 let EXG_N=0;
+function planSvg(exG){ return exG&&exG.k!=='zj'?`<g filter="url(#${exG.id}g)" opacity=".85">${ZJ_PLAN}</g>`:ZJ_PLAN; }   /* 4F 特展室的展櫃平面圖；後臺預覽時照後臺上傳的圖換掉 */
 function exGray(f){ const k=S.exOnly||(S.mapOnly?S.mapEx:null); if(f!=='4F'||!k||!ROOMS4[k]||S.way||S.screen!=='map') return null;   /* 2026-11-25 留言：導覽內頁開的單件地圖也一樣，只亮這件展品所在的特展室 */
   return {k, id:'exg'+(++EXG_N), clip:`<polygon points="${ROOMS4[k].area}"/>`}; }   /* 走廊延伸展區的點位不另外留色塊：走廊本來就是白色，剪出來反而像一塊補丁；點位本身照樣是彩色 */
 /* 2026-11-25 留言：地圖上方「找…」列的種類與順序都在 FINDERS 設定，之後擴充只要加一筆：
@@ -3214,7 +3215,7 @@ function scrMap(){ if(fvOn()&&S.fx) S.fx=null;   /* 2026-11-19 留言：全館�
       ${S.way&&S.walkShow&&WALK[f]?`<img src="${A('walk-'+f.toLowerCase()+'.png')}" alt="" width="${M.w}" height="${M.h}" style="position:absolute;left:0;top:0" draggable="false">`:''}
       <svg viewBox="0 0 ${M.w} ${M.h}" width="${M.w}" height="${M.h}" style="position:absolute;left:0;top:0" aria-hidden="true">
         ${exG?`<defs><clipPath id="${exG.id}">${exG.clip}</clipPath><filter id="${exG.id}g"><feColorMatrix type="saturate" values="0"/></filter></defs><image href="${A(M.src)}" width="${M.w}" height="${M.h}" clip-path="url(#${exG.id})"/>`:''}
-        ${f==='4F'?(exG&&exG.k!=='zj'?`<g filter="url(#${exG.id}g)" opacity=".85">${ZJ_PLAN}</g>`:ZJ_PLAN):''}
+        ${f==='4F'?planSvg(exG):''}
         ${M.area?`<polygon points="${M.area}" fill="rgba(46,92,110,.08)" stroke="#2E5C6E" stroke-width="3" stroke-dasharray="10 8" vector-effect="non-scaling-stroke"/>`:''}
         ${fvOn()&&S.fxPick&&fxArea(S.fxPick,f)?`<polygon class="fxflash${S._fxPickIn&&!REDUCED?' blink':''}" points="${fxArea(S.fxPick,f)}" fill="rgba(201,169,97,.28)" stroke="#C9A961" stroke-width="4" vector-effect="non-scaling-stroke"/>`:''}</svg></div>
     <div class="mpins">
