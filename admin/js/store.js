@@ -81,7 +81,6 @@
       stops: S.stops.map(x => ({ id: x.id, name: x.name, img: F(x.img), alt: (A.stopAlt || {})[x.id] || '', text: x.text, zone: x.zone, floor: x.floor, guide: x.guide })),
       eventsFeed: { list: clone(S.events), sync: { at: SYNC_TIME, ok: true } },
       hoursFeed: { open: '09:00', close: '17:00', closed: '每週一', sync: { at: SYNC_TIME, ok: true } },
-      settings: { front: FRONT_URL },
       pins: clone(S.pins), places: S.places, rooms: S.rooms,
       reviews: seedReviews(S), feedback: seedFeedback(),
       /* 官網上有、導覽系統還沒加入的展覽 */
@@ -511,8 +510,7 @@
   }
   const newStopId = () => 'rs_n' + (state.seq++);
 
-  /* ---------- 系統設定 ---------- */
-  function setSetting(k, v, label) { const b = state.settings[k]; state.settings[k] = v; log('修改設定', '系統設定', k, label, [{ label, before: b, after: v }]); commit(); }
+  /* ---------- 官網資料同步 ---------- */
   function syncFeed(k, label) { state[k].sync = { at: now(), ok: true }; log('重新同步官網資料', label, k, label); commit(); }
 
   /* ---------- 內容編輯存好、還沒上線的草稿（給內容管理者與系統管理員上架或更新） ----------
@@ -732,7 +730,7 @@
     trState, pin, setPin, savePin, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
     COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem,
     DOCS, doc, docLive, saveDoc, restoreDoc,
-    stop, routesOfStop, saveStop, setSetting, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
+    stop, routesOfStop, saveStop, FRONT_URL, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
     A, login, logout, setNet, lockLeft, ipNow, pwProblem, addUser, updateUser, setUserActive, resetPw, unlockUser, setSecurity, exNames,
     setRead, setFeedbackTypes, setMemberActive, setLoginMethods, setConf, maskKey, regenKey, addKey, deleteKey, importGuides, statDay, usageDay,

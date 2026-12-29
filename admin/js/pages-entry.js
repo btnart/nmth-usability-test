@@ -306,7 +306,8 @@
   }
   function download(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
   const safe = s => s.replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 24);
-  const base = () => { const b = st().settings.front.trim(); return /\/$/.test(b) || /\?/.test(b) ? b : b + '/'; };
+  /* 前臺網址在部署時設定（store.js 的 FRONT_URL），後臺不能改 */
+  const base = () => { const b = Store.FRONT_URL; return /\/$/.test(b) || /\?/.test(b) ? b : b + '/'; };
   const link = go => (go ? base() + '?go=' + go : base());
   const Q = { tab: 'labels', ex: '', made: {}, all: false };
   /* 展籤：預設只有已上架的語音導覽；勾「包含未上架」才把草稿與下架的放進來 */
@@ -357,16 +358,12 @@
     enter() { if (libState !== 'ok') loadLibs().then(() => { if (App.ctx.id === 'qr') App.paint(true); }); },
     preview: () => (Q.tab === 'labels' && Q.made[Q.ex] && labelItems(Q.ex, Q.all)[0] ? { go: 'pt:' + labelItems(Q.ex, Q.all)[0].s.no, label: '展籤：' + labelName(labelItems(Q.ex, Q.all)[0]) } : Q.tab === 'entry' ? { go: 'ex:' + (Q.ex || 'zj'), label: '展場入口' } : Q.tab === 'signs' && signItems()[0] ? { go: 'sign:' + signItems()[0].code, label: '手語影片：' + signItems()[0].title } : Q.tab === 'system' ? { go: 'sign', label: '手語導覽' } : { label: '首頁' }),
     render() {
-      const canSet = Store.can('structure') && Store.role() !== 'editor' && Store.role() !== 'viewer';
       const head = listHead('首頁與進站', 'QR Code 與連結');
-      const setting = '<section class="card"><div class="card__head"><h2 class="card__title">前臺網址</h2><span class="card__meta">所有 QR Code 與連結都從這個網址開始</span></div><div class="card__body"><div class="row row--top">' +
-        '<div class="grow">' + field('前臺網址', input({ id: 'qr-base', value: st().settings.front, disabled: !canSet, attrs: { 'aria-describedby': 'qr-base-hint' } }), { id: 'qr-base' }) + '<p class="field__hint mt-2" id="qr-base-hint">正式上線換網址時改這裡，已經印出去的 QR Code 要重印。</p></div>' +
-        (canSet ? '<div class="mt-5">' + btn('儲存網址', { act: 'qr-base-save' }) + '</div>' : '') + '</div></div></section>';
       let body;
       if (libState === 'error') body = UI.notice({ kind: 'error', title: '產生 QR Code 的工具沒有載入', text: '可能是網路中斷。連上網路後再試一次。', action: btn('再試一次', { sm: true, icon: 'refresh', act: 'qr-retry' }) });
       else if (libState !== 'ok') body = '<div class="card"><div class="loading" role="status"><span class="spinner"></span><span>正在準備 QR Code…</span></div></div>';
       else body = UI.tabs([{ k: 'labels', label: '展籤' }, { k: 'entry', label: '展場入口' }, { k: 'signs', label: '手語影片' }, { k: 'system', label: '系統入口與手語專用' }, { k: 'links', label: '官網用連結' }], Q.tab, 'qtab', { label: 'QR Code 種類' }) + '<div role="tabpanel" aria-labelledby="tab-qtab-' + Q.tab + '">' + qrTab() + '</div>';
-      return '<div class="page">' + head + body + '<div class="mt-5">' + setting + '</div></div>';
+      return '<div class="page">' + head + body + '</div>';
     },
     acts: {
       qtab(el) { Q.tab = el.dataset.k; App.paint(true); const t = document.getElementById('tab-qtab-' + Q.tab); if (t) t.focus(); },
@@ -391,11 +388,6 @@
         zip.file('連結清單.csv', '﻿編號,名稱,連結\n' + items.map(x => x.s.no + ',"' + labelName(x).replace(/"/g, '""') + '",' + link('pt:' + x.s.no)).join('\n'));
         const blob = await zip.generateAsync({ type: 'blob' }); download(blob, safe(ex.feed.name) + '_展籤QRCode.zip');
         Q.zip = false; if (App.ctx.id === 'qr') App.paint(true); UI.toast('已下載 ' + items.length + ' 張展籤 QR Code（PNG＋SVG）');
-      },
-      'qr-base-save'() {
-        const v = document.getElementById('qr-base').value.trim();
-        if (!/^https:\/\/\S+\.\S+/.test(v)) { UI.toast('網址要以 https:// 開頭', { kind: 'error' }); document.getElementById('qr-base').focus(); return; }
-        if (v === st().settings.front) return; Store.setSetting('front', v, '前臺網址'); App.paint(true); UI.toast('前臺網址已更新，所有 QR Code 都換成新網址');
       },
     },
   });
