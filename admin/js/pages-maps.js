@@ -69,7 +69,7 @@
       lostZones(d).forEach(([k, r]) => must.push({ key: k + 'lost', field: 'zn-add', label: r.floor + ' ' + r.name, ok: false, todo: exNames(Store.zoneExs(k)) + '還在用這個展區，先幫展覽換展區' }));
       return { must, advice: [], ready: must.every(m => m.ok), done: must.filter(m => m.ok).length };
     },
-    guard(d, mode) { if (mode !== 'draft') { const m = FL.checks().must.find(x => !x.ok); if (m) reveal(m.field); } } });
+    guard(d, mode) { Object.values(d.rooms).forEach(r => { r.name = Store.zoneName(r.floor, r.name); }); if (mode !== 'draft') { const m = FL.checks().must.find(x => !x.ok); if (m) reveal(m.field); } } });
   function reveal(field) { const k = String(field || '').replace(/^rm-(n|area|entry)-/, ''), r = FL.d.rooms[k]; if (r && r.floor !== MV.floor) { MV.floor = r.floor; App.paint(true); } }
   const shapesOn = f => zonesOn(FL.d, f).map((k, i) => ({ points: FL.d.rooms[k].area, n: i + 1 })).filter(s => validArea(s.points));
   function floorsBody() {
@@ -87,7 +87,7 @@
       const r = d.rooms[k], on = Store.zoneExs(k), live = use[k] && Store.exhibit(use[k].id), isNew = !Store.zones()[k], ok = validArea(r.area);
       return '<div class="card zone" id="zone-' + k + '"><div class="card__head"><h3 class="card__title"><span class="zone__n" aria-hidden="true">' + (i + 1) + '</span>' + esc(r.name || '新展區') + '</h3><span class="card__meta">' + esc(isNew ? '還沒更新到線上' : live ? '現在是' + exNames([live]) : on.length ? '草稿選了' + exNames(on) : '現在沒有展覽') + '</span><span class="card__grow"></span>' +
         (ro ? '' : btn('刪除' + (r.name || '新展區'), { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'zn-del', data: { k } })) + '</div><div class="card__body">' +
-        field('名稱', input({ id: 'rm-n-' + k, value: r.name, bind: 'rooms.' + k + '.name', disabled: ro, error: err && (!r.name.trim() || sameName(d, k)), attrs: { maxlength: 20 } }), { id: 'rm-n-' + k, req: '必填', error: err && (!r.name.trim() || sameName(d, k)) ? nameTip(d, k) : '' }) +
+        field('名稱', input({ id: 'rm-n-' + k, value: r.name, bind: 'rooms.' + k + '.name', disabled: ro, hint: 1, error: err && (!r.name.trim() || sameName(d, k)), attrs: { maxlength: 20 } }), { id: 'rm-n-' + k, req: '必填', hint: '不用寫樓層，選單會自動加上「' + r.floor + '」。', error: err && (!r.name.trim() || sameName(d, k)) ? nameTip(d, k) : '' }) +
         '<div class="zone__rows">' + row(k, 'rm-area-' + k, '範圍', ok ? r.area.trim().split(/\s+/).length + ' 個角落' : '還沒圈出範圍', 'rm-area', '', { empty: !ok, bad: err && !ok }) +
         row(k, 'rm-label-' + k, '展名標籤', at(r.label), 'rm-pos', 'label') + row(k, 'rm-entry-' + k, '入口', r.entry ? at(r.entry) : '還沒設定，必填', 'rm-pos', 'entry', { empty: !r.entry, bad: err && !r.entry }) +
         row(k, 'rm-exit-' + k, '出口', r.exit ? at(r.exit) : '沒有另外的出口', 'rm-pos', 'exit', { empty: !r.exit }) + '</div>' +

@@ -428,8 +428,8 @@
   const KIND = { guide: '導覽內容', sign: '手語影片', stop: '路線站點' };
   function pinItems() {
     const out = [];
-    Store.exhibitsVisible().forEach(e => Store.guidesOf(e.id).forEach(g => { const s = Store.cur(g), p = Store.pin(g.id);
-      out.push({ id: g.id, kind: 'guide', name: Store.guideName(g), sub: e.feed.name + (s.no ? '・' + s.no : ''), floor: p ? p.floor : s.floor, p, tbd: !p, rec: g, ex: g.ex, to: '#/guides/' + g.id, defFloor: s.floor }); }));
+    Store.exhibitsVisible().forEach(e => Store.guidesOf(e.id).forEach(g => { const s = Store.cur(g), p = Store.pin(g.id), fl = Store.guidePlace(g.ex, s).floor;
+      out.push({ id: g.id, kind: 'guide', name: Store.guideName(g), sub: e.feed.name + (s.no ? '・' + s.no : ''), floor: p ? p.floor : fl, p, tbd: !p, rec: g, ex: g.ex, to: '#/guides/' + g.id, defFloor: fl }); }));
     Store.itemsOf('signs').forEach(r => { const s = Store.cur(r); if (!exVisible(s.ex)) return; const p = Store.pin(r.id);
       out.push({ id: r.id, kind: 'sign', name: Store.itemName('signs', r), sub: '手語影片・' + signUnit(s), floor: p ? p.floor : '2F', p, tbd: Store.pinTbd(r.id), rec: r, ex: s.ex, to: '#/signs/' + r.id, defFloor: '2F' }); });
     if (exVisible('perm')) {
@@ -484,7 +484,7 @@
   function pvSave(it, p) {
     PV.val = null;
     if (!it.rec) { Store.setPin(it.id, p, KIND[it.kind], it.name); UI.toast(p ? '地圖位置已' + (it.p ? '更新' : '設定') : '地圖位置已清除'); return; }
-    const f = Store.cur(it.rec).floor; Store.savePin(it.id, p, signDiff); const nf = Store.cur(it.rec).floor;
+    const at = () => (it.kind === 'guide' ? Store.guidePlace(it.ex, Store.cur(it.rec)).floor : ''), f = at(); Store.savePin(it.id, p, signDiff); const nf = at();
     UI.toast((p ? '位置' : '清除位置') + '已存成草稿' + (nf !== f ? '，樓層也改成 ' + nf : '') + '，' + pvLive(it));
   }
   /* 有還沒套用的位置時先問；回傳 true＝可以離開 */
