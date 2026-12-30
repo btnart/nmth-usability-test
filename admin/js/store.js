@@ -92,6 +92,7 @@
     S.signs.forEach(s => { if (s.pin) st.pins[s.id] = Object.assign({ floor: s.pin.floor, x: s.pin.x, y: s.pin.y }, s.pin.tbd ? { tbd: true } : {}); });
     /* 展覽第 1 版也帶結構（單元、導覽內容順序），還原時才回得去 */
     st.exhibits.forEach(e => { const g = {}; st.guides.filter(x => x.ex === e.id).forEach(x => { g[x.id] = x.order; }); Object.assign(e.versions[0].snap, { units: clone(e.units), order: g, place: Object.fromEntries(st.guides.filter(x => x.ex === e.id).map(x => [x.id, x.versions[0].snap.unit || ''])) }); });
+    tidyImages(st);
     st.docs = seedDocs(S, ver);
     /* 展覽選展室：展室是固定的，展覽記它在哪一間，展櫃平面圖跟著展覽 */
     st.exhibits.forEach(e => { Object.assign(e.versions[0].snap, { room: roomOf(e.feed, st.docs.floors.versions[0].snap.rooms), plan: e.id === 'zj' ? { builtin: true, name: '第一特展室展櫃平面圖.svg' } : null }); });
@@ -172,8 +173,17 @@
   }
   function load() {
     purgeOld();
-    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
     state = build(); persist();
+  }
+  /* 展覽圖片：主圖（hero）必填、每個位置都能用；橫式圖（card）選填，沒有就用主圖。
+     示範資料的兩張圖原本是同一張，橫式圖留空；尺寸記下來，欄位才能提醒比例 */
+  const SEED_SIZE = { 'ex-perm-hero.jpg': [1000, 333], 'mazu.jpg': [960, 520], 'bd-7.jpg': [960, 520] };
+  function tidyImages(st) {
+    st.exhibits.forEach(e => e.versions.forEach(({ snap: s }) => {
+      if (s.card && s.card.src && s.hero && s.hero.src && /ex-permanent|mazu|bd-7/.test(s.card.src)) s.card = null;
+      const z = s.hero && s.hero.src && SEED_SIZE[s.hero.name]; if (z) { s.hero.w = z[0]; s.hero.h = z[1]; }
+    }));
   }
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
@@ -627,7 +637,7 @@
   }
   function diffExhibit(a, b) {
     const out = [], add = (label, x, y) => { if ((x || '') !== (y || '')) out.push({ label, before: x || '', after: y || '' }); };
-    add('主圖', fileLabel(a.hero), fileLabel(b.hero)); add('主圖替代文字', a.heroAlt, b.heroAlt); add('卡片圖', fileLabel(a.card), fileLabel(b.card));
+    add('主圖', fileLabel(a.hero), fileLabel(b.hero)); add('主圖替代文字', a.heroAlt, b.heroAlt); add('橫式圖', fileLabel(a.card), fileLabel(b.card));
     const rn = o => ((docLive('floors').rooms[o.room] || {}).name || ''); add('展室', rn(a), rn(b)); add('展櫃平面圖', planLabel(a), planLabel(b));
     add('補充資料', a.extras.map(x => x.name).join('、'), b.extras.map(x => x.name).join('、'));
     if (a.units && b.units) add('單元', a.units.map(u => u.name).join('、'), b.units.map(u => u.name).join('、'));
