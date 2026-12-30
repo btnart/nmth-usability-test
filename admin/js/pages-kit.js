@@ -90,15 +90,15 @@
       (tbd ? '<p class="small muted">' + (p ? '這是暫定的位置，到現場確認後按「確認位置」套用，就會變成已指定。' : '沒有位置照樣可以上架，只是觀眾在地圖上找不到它。') + '</p>' : '') +
       '<div>' + btn(o.ro ? '查看地圖' : p && !tbd ? '調整位置' : p ? '確認位置' : '設定位置', { icon: 'pin', act: 'pin-edit', disabled: o.ro && !p }) + '</div></div></div></div></section>';
   }
-  /* 4F 地圖要疊的展櫃平面圖。設定位置時看最近存的那一版；沒有權限看草稿的身分看已上線的版本。
+  /* 這一層地圖要疊的展櫃平面圖。設定位置時看最近存的那一版；沒有權限看草稿的身分看已上線的版本。
      o：first＝正在編輯的展覽、over＝{id,snap} 還沒存的內容、mode */
-  const planOver = (floor, o) => (floor === '4F' ? Object.values(Store.roomUse((o && o.mode) || 'draft', o && o.first, o && o.over)).map(x => Store.planSvg(x.snap)).join('') : '');
-  /* 剛上傳或換展室時：整張圖放進展室、置中 */
+  const planOver = (floor, o) => { const Z = Store.zones(); return Object.entries(Store.roomUse((o && o.mode) || 'draft', o && o.first, o && o.over)).filter(([k]) => Z[k] && Z[k].floor === floor).map(([, x]) => Store.planSvg(x.snap)).join(''); };
+  /* 剛上傳或換展區時：整張圖放進展區、置中 */
   function planHome(area, img) {
     const q = area.trim().split(/\s+/).map(a => a.split(',').map(Number)), X = q.map(a => a[0]), Y = q.map(a => a[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
     return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.round(Math.min(x1 - x0, (y1 - y0) * img.w / img.h) * 10) / 10, rot: 0 };
   }
-  const planPins = ex => Store.guidesOf(ex).map(g => Store.pin(g.id)).filter(p => p && p.floor === '4F');
+  const planPins = (ex, floor) => Store.guidesOf(ex).map(g => Store.pin(g.id)).filter(p => p && p.floor === floor);
   const exShort = e => e.feed.name.split('：')[0];
   const pinOthers = exceptId => Store.allPins().filter(([id]) => id !== exceptId).map(([, p]) => ({ floor: p.floor, x: p.x, y: p.y, tbd: !!p.tbd }));
   /* 打開同一個地圖選點元件，只負責選位置，怎麼存由呼叫的頁面決定。o.note：按鈕旁說明套用後會怎樣。

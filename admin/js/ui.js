@@ -230,7 +230,7 @@
       let done = false;
       dialog({
         title: o.title, body: o.body, lock: true,
-        foot: btn(o.cancel || '取消', { act: 'no' }) + btn(o.ok || '確定', { variant: o.danger ? 'danger-solid' : 'primary', act: 'yes', attrs: { 'data-autofocus': !o.danger } }),
+        foot: (o.hideCancel ? '' : btn(o.cancel || '取消', { act: 'no' })) + btn(o.ok || '確定', { variant: o.danger ? 'danger-solid' : 'primary', act: 'yes', attrs: { 'data-autofocus': !o.danger } }),
         onAct(a, el, c) { done = a === 'yes'; c.close(); },
         onClose() { res(done); },
       });
@@ -364,7 +364,7 @@
           field('X', input({ id: 'mp-x', value: here ? Math.round(val.x) : '', type: 'number', attrs: { min: 0, max: m.w, inputmode: 'numeric' }, disabled: o.readonly }), { id: 'mp-x' }) +
           field('Y', input({ id: 'mp-y', value: here ? Math.round(val.y) : '', type: 'number', attrs: { min: 0, max: m.h, inputmode: 'numeric' }, disabled: o.readonly }), { id: 'mp-y' }) + '</div>' +
           (o.readonly ? '' : '<ul class="mappick__help"><li><b>點一下地圖</b><span>放下或移動位置</span></li><li><b>拖曳圓點</b><span>大範圍移動</span></li><li><b>方向鍵</b><span>一次移動 4，按住 Shift 一次 20</span></li><li><b>輸入座標</b><span>精確指定</span></li></ul>') +
-          '<p class="small muted">灰色小點是這一層其他已經設定的位置。</p>';
+          '<p class="small muted">' + esc(o.othersNote || '灰色小點是這一層其他已經設定的位置。') + '</p>';
       };
       const body = '<div class="mappick"><div class="mappick__bar">' +
         seg('mp-floor', o.floors.map(f => [f, o.maps[f].name]), floor, { label: '樓層', act: 'mp-floor' }) + '<span class="grow"></span>' +
@@ -372,7 +372,7 @@
         '<div class="mappick__view"><div class="mappick__stage" id="mp-stage">' + stageHTML() + '</div></div><div class="mappick__side" id="mp-side">' + sideHTML() + '</div></div>';
       const ctl = dialog({
         title: o.title || '設定地圖位置', size: 'xl', lock: true, body,
-        foot: (o.readonly ? '' : btn('清除位置', { variant: 'danger', act: 'mp-clear', disabled: !val })) + '<span class="grow"></span>' + (o.note && !o.readonly ? '<span class="dialog__note">' + esc(o.note) + '</span>' : '') + btn(o.readonly ? '關閉' : '取消', { act: 'dlg-close' }) + (o.readonly ? '' : btn('套用位置', { variant: 'primary', act: 'mp-apply' })),
+        foot: (o.readonly || o.keep ? '' : btn('清除位置', { variant: 'danger', act: 'mp-clear', disabled: !val })) + '<span class="grow"></span>' + (o.note && !o.readonly ? '<span class="dialog__note">' + esc(o.note) + '</span>' : '') + btn(o.readonly ? '關閉' : '取消', { act: 'dlg-close' }) + (o.readonly ? '' : btn('套用位置', { variant: 'primary', act: 'mp-apply' })),
         onAct(a, el, c) {
           if (a === 'mp-apply') { result = val; c.close(); }
           if (a === 'mp-clear') { result = null; c.close(); }
@@ -415,7 +415,7 @@
     return '<div class="minimap__view"><img src="' + map.src + '" alt="' + esc(map.name) + ' 平面圖，圓點是目前位置" width="' + map.w + '" height="' + map.h + '">' + overSvg(map, over) + '<i class="pin pin--current" style="--x:' + (p.x / map.w * 100).toFixed(3) + ';--y:' + (p.y / map.h * 100).toFixed(3) + '"></i></div>';
   }
 
-  /* 對齊平面圖：把圖疊在底圖的展室上，移動、縮放、旋轉。o：title, map, area（展室範圍 points）, src, img:{w,h}, value:{x,y,w,rot}, home（放回展室的位置）, others:[{x,y}], note, readonly
+  /* 對齊平面圖：把圖疊在底圖的展區上，移動、縮放、旋轉。o：title, map, area（展區範圍 points）, src, img:{w,h}, value:{x,y,w,rot}, home（放回展區的位置）, others:[{x,y}], note, readonly
      回傳 Promise<{x,y,w,rot}｜undefined（取消）> */
   function planAligner(o) {
     return new Promise(res => {
@@ -424,11 +424,11 @@
       const lim = (v, a, b) => Math.max(a, Math.min(b, v)), F = [['x', '中心 X', 0, m.w], ['y', '中心 Y', 0, m.h], ['w', '寬度', 20, m.w * 2], ['rot', '角度', 0, 360]];
       const set = v => { Object.assign(val, v); val.x = R1(lim(val.x, 0, m.w)); val.y = R1(lim(val.y, 0, m.h)); val.w = R1(lim(val.w, 20, m.w * 2)); val.rot = R1(((val.rot % 360) + 360) % 360) % 360; };
       const ro = o.readonly, say = () => '中心（' + Math.round(val.x) + ', ' + Math.round(val.y) + '），寬 ' + Math.round(val.w) + '，' + val.rot + ' 度';
-      const body = '<div class="mappick"><div class="mappick__bar"><span class="small muted">' + esc(m.name) + '・虛線是展室範圍</span><span class="grow"></span>' +
+      const body = '<div class="mappick"><div class="mappick__bar"><span class="small muted">' + esc(m.name) + '・虛線是展區範圍</span><span class="grow"></span>' +
         btn('縮小地圖', { sm: true, icon: 'minus', iconOnly: true, act: 'pa-out' }) + '<span class="small muted nowrap" id="pa-zoom">200%</span>' + btn('放大地圖', { sm: true, icon: 'plus', iconOnly: true, act: 'pa-in' }) + '</div>' +
         '<div class="mappick__view"><div class="mappick__stage planstage" id="pa-stage"><img src="' + esc(m.src) + '" alt="' + esc(m.name) + ' 平面圖" width="' + m.w + '" height="' + m.h + '"><svg class="plansvg" viewBox="0 0 ' + m.w + ' ' + m.h + '"></svg></div></div>' +
         '<div class="mappick__side"><p class="strong" id="pa-now" role="status"></p><div class="fieldrow">' + F.slice(0, 2).map(fd).join('') + '</div><div class="fieldrow">' + F.slice(2).map(fd).join('') + '</div>' +
-        (ro ? '' : '<div class="row">' + btn('轉 90 度', { sm: true, icon: 'refresh', act: 'pa-turn' }) + btn('放回展室', { sm: true, act: 'pa-home' }) + '</div><ul class="mappick__help"><li><b>拖曳圖</b><span>移動位置</span></li><li><b>拖曳角落</b><span>放大、縮小</span></li><li><b>拖曳上方圓點</b><span>旋轉</span></li><li><b>方向鍵</b><span>移動 1，按住 Shift 移動 10</span></li><li><b>＋ －</b><span>放大、縮小</span></li><li><b>[ ]</b><span>旋轉 1 度，按住 Shift 轉 15 度</span></li></ul>') +
+        (ro ? '' : '<div class="row">' + btn('轉 90 度', { sm: true, icon: 'refresh', act: 'pa-turn' }) + btn('放回展區', { sm: true, act: 'pa-home' }) + '</div><ul class="mappick__help"><li><b>拖曳圖</b><span>移動位置</span></li><li><b>拖曳角落</b><span>放大、縮小</span></li><li><b>拖曳上方圓點</b><span>旋轉</span></li><li><b>方向鍵</b><span>移動 1，按住 Shift 移動 10</span></li><li><b>＋ －</b><span>放大、縮小</span></li><li><b>[ ]</b><span>旋轉 1 度，按住 Shift 轉 15 度</span></li></ul>') +
         '<p class="small muted">' + esc(o.note || '') + '</p></div></div>';
       function fd(f) { return field(f[1], input({ id: 'pa-' + f[0], type: 'number', value: val[f[0]], disabled: ro, attrs: { min: f[2], max: f[3], step: 'any', inputmode: 'decimal' } }), { id: 'pa-' + f[0] }); }
       const ctl = dialog({ title: o.title, size: 'xl', lock: true, body, foot: '<span class="grow"></span>' + (ro ? '' : '<span class="dialog__note">套用後還要存檔</span>') + btn(ro ? '關閉' : '取消', { act: 'dlg-close' }) + (ro ? '' : btn('套用', { variant: 'primary', act: 'pa-ok' })),
@@ -489,13 +489,92 @@
     });
   }
 
+  /* 圈出範圍：在底圖上拖出長方形，或一點一點點出角落；圈好後可以拖曳角落、整塊移動、加減角落。
+     o：title, map, value（points 字串，空的＝從頭畫）, others:[points], over, readonly, noun。回傳 Promise<points 字串｜undefined（取消）> */
+  function areaEditor(o) {
+    return new Promise(res => {
+      const m = o.map, ro = o.readonly, ZOOMS = [1, 1.5, 2, 3], R = Math.round, lim = (v, a, b) => Math.max(a, Math.min(b, v)), noun = o.noun || '範圍';
+      let pts = (o.value || '').trim() ? o.value.trim().split(/\s+/).map(a => a.split(',').map(Number)) : [], closed = pts.length > 2, sel = closed ? 0 : -1, zoom = 1, result, drag = null, hover = null;
+      const str = () => pts.map(p => p.join(',')).join(' ');
+      const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      /* 邊線互相交叉的範圍算不出面積，不能套用 */
+      const tangled = () => pts.some((a, i) => { const b = pts[(i + 1) % pts.length]; return pts.some((c, j) => { const d = pts[(j + 1) % pts.length]; if (j <= i || j === (i + 1) % pts.length || i === (j + 1) % pts.length) return false; return cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0; }); });
+      const size = () => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+      const bad = () => (!closed ? '' : tangled() ? '邊線交叉了，把角落拉開' : size() < 400 ? '範圍太小，再拉大一點' : '');
+      const help = '<ul class="mappick__help" id="ae-help"></ul>';
+      const HELP = { draw: [['按住拖曳', '拉出長方形'], ['一點一點點', '點出角落，點回第一個角落就圈好']], edit: [['拖曳角落', '調整形狀，靠近別的角落會自動對齊'], ['拖曳中間', '整塊移動'], ['點邊線中間的小點', '多一個角落'], ['方向鍵', '選了角落後一次移動 1，按住 Shift 一次 10'], ['Delete', '刪掉選到的角落']] };
+      const body = '<div class="mappick"><div class="mappick__bar"><span class="small muted">' + esc(m.name) + ((o.others || []).length ? '・灰色框是這一層其他展區' : '') + '</span><span class="grow"></span>' +
+        btn('縮小地圖', { sm: true, icon: 'minus', iconOnly: true, act: 'ae-out' }) + '<span class="small muted nowrap" id="ae-zoom">100%</span>' + btn('放大地圖', { sm: true, icon: 'plus', iconOnly: true, act: 'ae-in' }) + '</div>' +
+        '<div class="mappick__view"><div class="mappick__stage areastage" id="ae-stage"><img src="' + esc(m.src) + '" alt="' + esc(m.name) + ' 平面圖" width="' + m.w + '" height="' + m.h + '" draggable="false">' + overSvg(m, o.over) + '<svg class="plansvg" viewBox="0 0 ' + m.w + ' ' + m.h + '"></svg></div></div>' +
+        '<div class="mappick__side"><p class="strong" id="ae-now" role="status"></p><p class="field__error hide" id="ae-err">' + icon('alert-circle', 'ic--sm') + '<span></span></p>' +
+        '<div id="ae-xy"><p class="field__label" id="ae-which"></p><div class="fieldrow mt-2">' + field('X', input({ id: 'ae-x', type: 'number', value: '', disabled: ro, attrs: { min: 0, max: m.w, inputmode: 'numeric' } }), { id: 'ae-x' }) + field('Y', input({ id: 'ae-y', type: 'number', value: '', disabled: ro, attrs: { min: 0, max: m.h, inputmode: 'numeric' } }), { id: 'ae-y' }) + '</div></div>' +
+        (ro ? '' : '<div class="row" id="ae-btns">' + btn('放一個長方形', { sm: true, act: 'ae-rect' }) + btn('刪除這個角落', { sm: true, act: 'ae-del' }) + btn('重畫', { sm: true, icon: 'refresh', act: 'ae-redo' }) + '</div>' + help) + '</div></div>';
+      const ctl = dialog({ title: o.title, size: 'xl', lock: true, body, foot: '<span class="grow"></span>' + (ro ? '' : '<span class="dialog__note">套用後還要存檔</span>') + btn(ro ? '關閉' : '取消', { act: 'dlg-close' }) + (ro ? '' : btn('套用', { variant: 'primary', act: 'ae-ok' })),
+        onAct(a, el, c) {
+          if (a === 'ae-ok' && closed && !bad()) { result = str(); c.close(); }
+          if (a === 'ae-rect') { const w = m.w / 5, h = m.h / 5; pts = box(m.w / 2 - w / 2, m.h / 2 - h / 2, m.w / 2 + w / 2, m.h / 2 + h / 2); closed = true; sel = 0; paint(true); }
+          if (a === 'ae-del') { cut(); } if (a === 'ae-redo') { pts = []; closed = false; sel = -1; paint(); }
+          if (a === 'ae-in' || a === 'ae-out') { const z = ZOOMS[ZOOMS.indexOf(zoom) + (a === 'ae-in' ? 1 : -1)]; if (z) { zoom = z; fit(); } }
+        }, onClose() { res(result); } });
+      const $ = s => ctl.root.querySelector(s), stage = $('#ae-stage'), view = stage.parentNode, svg = stage.querySelector('.plansvg:last-child');
+      const px = () => m.w / (stage.clientWidth || m.w);
+      const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => p.map(R));
+      const put = (i, x, y) => { pts[i] = [R(lim(x, 0, m.w)), R(lim(y, 0, m.h))]; };
+      /* 靠近別的角落的水平或垂直線就對齊，牆面才會是直的 */
+      const snap = (i, p) => { const t = 6 * px(), out = p.slice(); [0, 1].forEach(ax => { let d = t; pts.forEach((q, j) => { if (j !== i && Math.abs(q[ax] - p[ax]) < d) { d = Math.abs(q[ax] - p[ax]); out[ax] = q[ax]; } }); }); return out; };
+      const cut = () => { if (!closed || sel < 0 || pts.length < 4) return; pts.splice(sel, 1); sel = Math.min(sel, pts.length - 1); paint(true); };
+      function paint(focus) {
+        const u = px(), e = bad(), n = pts.length, line = hover && !closed && n ? pts.concat([hover]) : pts;
+        svg.innerHTML = (o.others || []).map(q => '<polygon class="area__other" points="' + esc(q) + '"/>').join('') +
+          (closed ? '<polygon class="area__shape' + (e ? ' area__shape--bad' : '') + '" points="' + str() + '"/>' : n ? '<polyline class="area__line" points="' + line.map(p => p.join(',')).join(' ') + '"/>' : '') +
+          (ro ? '' : (closed ? pts.map((p, i) => { const q = pts[(i + 1) % n]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 40 * u ? '<circle class="area__mid" data-m="' + i + '" r="' + 5 * u + '" cx="' + (p[0] + q[0]) / 2 + '" cy="' + (p[1] + q[1]) / 2 + '"/>' : ''; }).join('') : '') +
+            pts.map((p, i) => '<circle class="area__pt' + (i === sel ? ' is-on' : '') + '" data-i="' + i + '" r="' + 8 * u + '" cx="' + p[0] + '" cy="' + p[1] + '"' + (closed ? ' tabindex="0" role="button" aria-label="第 ' + (i + 1) + ' 個角落，X ' + p[0] + '，Y ' + p[1] + '。用方向鍵移動"' : '') + '/>').join(''));
+        $('#ae-now').textContent = closed ? '圈好了，' + n + ' 個角落' : n ? '已經點了 ' + n + ' 個角落' : '還沒有範圍'; $('#ae-err').classList.toggle('hide', !e); $('#ae-err span').textContent = e;
+        const has = closed && sel >= 0; $('#ae-xy').classList.toggle('hide', !has);
+        if (has) { $('#ae-which').textContent = '第 ' + (sel + 1) + ' 個角落'; [['x', 0], ['y', 1]].forEach(([k, i]) => { const f = $('#ae-' + k); if (document.activeElement !== f) f.value = pts[sel][i]; }); }
+        if (ro) return;
+        $('[data-act="ae-ok"]').disabled = !closed || !!e; $('[data-act="ae-rect"]').classList.toggle('hide', closed); $('[data-act="ae-del"]').classList.toggle('hide', !has); $('[data-act="ae-del"]').disabled = n < 4; $('[data-act="ae-redo"]').classList.toggle('hide', !n);
+        $('#ae-help').innerHTML = HELP[closed ? 'edit' : 'draw'].map(x => '<li><b>' + x[0] + '</b><span>' + x[1] + '</span></li>').join('');
+        if (focus) { const p = svg.querySelector('[data-i="' + sel + '"]'); if (p) p.focus({ preventScroll: true }); }
+      }
+      function fit() { stage.style.width = Math.floor(Math.min(view.clientWidth, view.clientHeight * m.w / m.h) * zoom) + 'px'; $('#ae-zoom').textContent = R(zoom * 100) + '%'; paint(); if (pts.length && zoom > 1) { const X = pts.map(p => p[0]), Y = pts.map(p => p[1]), mid = a => (Math.min(...a) + Math.max(...a)) / 2; view.scrollLeft = mid(X) / px() - view.clientWidth / 2; view.scrollTop = mid(Y) / px() - view.clientHeight / 2; } }
+      fit(); if (ro) return;
+      const pos = e => { const r = stage.getBoundingClientRect(); return [lim((e.clientX - r.left) / r.width * m.w, 0, m.w), lim((e.clientY - r.top) / r.height * m.h, 0, m.h)]; };
+      svg.addEventListener('pointerdown', e => {
+        if (e.button) return; e.preventDefault(); const p = pos(e), t = e.target.dataset; svg.setPointerCapture(e.pointerId);
+        if (!closed) { drag = { k: 'draw', p, first: t.i === '0' && pts.length > 2 }; return; }
+        if (t.m != null) { const i = +t.m; pts.splice(i + 1, 0, p.map(R)); sel = i + 1; drag = { k: 'pt' }; paint(true); }
+        else if (t.i != null) { sel = +t.i; drag = { k: 'pt' }; paint(true); }
+        else if (e.target.closest('.area__shape')) drag = { k: 'all', p, was: pts.map(q => q.slice()) };
+      });
+      svg.addEventListener('pointermove', e => {
+        const p = pos(e); if (!drag) { if (!closed && pts.length) { hover = p.map(R); paint(); } return; }
+        if (drag.k === 'pt') { const q = snap(sel, p); put(sel, q[0], q[1]); paint(true); }
+        else if (drag.k === 'all') { const X = drag.was.map(q => q[0]), Y = drag.was.map(q => q[1]), dx = lim(p[0] - drag.p[0], -Math.min(...X), m.w - Math.max(...X)), dy = lim(p[1] - drag.p[1], -Math.min(...Y), m.h - Math.max(...Y)); pts = drag.was.map(q => [R(q[0] + dx), R(q[1] + dy)]); paint(); }
+        else if (!pts.length || drag.rect) { if (Math.hypot(p[0] - drag.p[0], p[1] - drag.p[1]) > 8 * px()) { drag.rect = true; const a = drag.p; pts = box(Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[0], p[0]), Math.max(a[1], p[1])); paint(); } }
+      });
+      svg.addEventListener('pointerup', e => {
+        const d = drag; drag = null; hover = null; if (!d || d.k !== 'draw') { if (d) paint(d.k === 'pt'); return; }
+        if (d.rect || d.first) { closed = true; sel = 0; } else pts.push(snap(-1, pos(e)).map(R)); paint(closed);
+      });
+      svg.addEventListener('pointercancel', () => { if (drag && drag.rect) pts = []; drag = null; paint(); });
+      svg.addEventListener('focusin', e => { const i = e.target.dataset.i; if (i != null && closed && +i !== sel && !drag) { sel = +i; paint(true); } });
+      svg.addEventListener('keydown', e => {
+        if (!closed || e.target.dataset.i == null || e.metaKey || e.ctrlKey || e.altKey) return; const s = e.shiftKey ? 10 : 1, d = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key];
+        if (d) put(sel, pts[sel][0] + d[0], pts[sel][1] + d[1]); else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return cut(); } else return;
+        e.preventDefault(); paint(true);
+      });
+      ctl.root.addEventListener('input', e => { if (!/^ae-[xy]$/.test(e.target.id) || sel < 0) return; const x = $('#ae-x').value, y = $('#ae-y').value; if (x === '' || y === '' || !isFinite(+x) || !isFinite(+y)) return; put(sel, +x, +y); paint(); });
+    });
+  }
+
   /* 總覽地圖：一層樓上所有的位置。pins：[{id,x,y,kind(guide|sign|stop|place),tbd,label}]；sel：選取中的 id；act：點圓點的動作
      edit：{name, at:{x,y}｜null}＝這張圖可以直接放位置，at 是目前位置（可拖曳的大圓點）
-     shapes：[{points|x,y}] 疊在圖上的範圍或點；over：疊在底圖上的圖層（SVG，座標＝底圖像素） */
+     shapes：[{points|x,y, n}] 疊在圖上的範圍或點，n＝範圍的編號；over：疊在底圖上的圖層（SVG，座標＝底圖像素） */
   function mapView(map, pins, o) {
     o = o || {};
     const pct = (v, t) => (v / t * 100).toFixed(3);
-    const svg = o.shapes && o.shapes.length ? '<svg class="mapsvg" viewBox="0 0 ' + map.w + ' ' + map.h + '" aria-hidden="true" focusable="false">' + o.shapes.map(sh => sh.points ? '<polygon class="mapsvg__area" points="' + esc(sh.points) + '"/>' : '<circle class="mapsvg__dot" cx="' + sh.x + '" cy="' + sh.y + '" r="14"/>').join('') + '</svg>' : '';
+    const svg = o.shapes && o.shapes.length ? '<svg class="mapsvg" viewBox="0 0 ' + map.w + ' ' + map.h + '" aria-hidden="true" focusable="false">' + o.shapes.map(sh => sh.points ? '<polygon class="mapsvg__area" points="' + esc(sh.points) + '"/>' + (sh.n ? (q => '<g class="mapsvg__n"><circle cx="' + Math.max(26, +q[0]) + '" cy="' + Math.max(26, +q[1]) + '" r="24"/><text x="' + Math.max(26, +q[0]) + '" y="' + (Math.max(26, +q[1]) + 10) + '">' + sh.n + '</text></g>')(sh.points.trim().split(/\s+/)[0].split(',')) : '') : '<circle class="mapsvg__dot" cx="' + sh.x + '" cy="' + sh.y + '" r="14"/>').join('') + '</svg>' : '';
     const e = o.edit, cur = e && e.at ? '<button type="button" class="pin pin--current" style="--x:' + pct(e.at.x, map.w) + ';--y:' + pct(e.at.y, map.h) + '" aria-label="' + esc(e.name) + ' 的位置，X ' + Math.round(e.at.x) + '，Y ' + Math.round(e.at.y) + '。用方向鍵移動">' + icon('pin') + '</button>' : '';
     return '<div class="mapview' + (e ? ' is-edit' : '') + '"><img src="' + esc(map.src) + '" alt="' + esc(map.name) + ' 平面圖' + (o.alt ? '，' + esc(o.alt) : '') + '" width="' + map.w + '" height="' + map.h + '">' + overSvg(map, o.over) + svg +
       pins.map(p => { const cls = 'mpin mpin--' + (p.kind || 'guide') + (p.tbd ? ' mpin--tbd' : '') + (p.id === o.sel ? ' is-on' : ''), pos = ' style="--x:' + pct(p.x, map.w) + ';--y:' + pct(p.y, map.h) + '"';
@@ -554,5 +633,5 @@
 
   window.UI = { announce, esc, icon, fmtSize, fmtDur, fmtTime, fmtShort, btn, tag, field, input, pwField, pwToggle, textarea, select, toggle, check, seg, chip, search, tabs, crumb, empty, notice, feed, checklist, fileRow, filePick,
     download, downloadCsv, parseCsv, fmtN, stat, colChart, barList, stars,
-    dialog, closeAll, confirm, toast, readImage, readPlan, readAudio, readVideo, toggleAudio, stopAudio, mapPicker, planAligner, miniMap, mapView, legend, openCount: () => stack.length };
+    dialog, closeAll, confirm, toast, readImage, readPlan, readAudio, readVideo, toggleAudio, stopAudio, mapPicker, planAligner, areaEditor, miniMap, mapView, legend, openCount: () => stack.length };
 })();
