@@ -542,10 +542,11 @@
   function gCardBasic() {
     const d = G.d, ro = gRO(), err = gErrors(), home = Store.guidePlace(G.ex), voice = d.kind === 'voice';
     return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
-      '<div class="fieldrow">' + field('導覽類型', seg('g-kind', [['voice', '語音導覽', 'audio'], ['text', '文字導覽', 'text']], d.kind, { label: '導覽類型', bind: 'kind', disabled: ro }), {}) +
-      (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: gMoved() ? '展覽草稿已經把這一則移到「' + gMoved() + '」，展覽按「更新」後生效。在這裡改選別的單元，就以這裡為準。' : d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : '') + '</div>' +
-      (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
-        { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '') +
+      '<div class="field"><p class="field__label" id="g-kind-l">導覽類型<span class="field__req">選一種</span></p>' + UI.radios('g-kind', [['voice', '語音導覽', '有音檔。觀眾可以聽，也可以看逐字稿。'], ['text', '文字導覽', '沒有音檔，觀眾只看文字和圖片。']], d.kind, { by: 'g-kind-l', bind: 'kind', disabled: ro }) + '</div>' +
+      ((unit, no) => (unit || no ? '<div class="fieldrow mt-4">' + unit + no + '</div>' : ''))(
+        (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: gMoved() ? '展覽草稿已經把這一則移到「' + gMoved() + '」，展覽按「更新」後生效。在這裡改選別的單元，就以這裡為準。' : d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : ''),
+        (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
+          { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '')) +
       '<div class="fieldrow mt-4">' + field('樓層', select({ id: 'f-floor', value: d.floor, bind: 'floor', disabled: ro, options: [['', '跟著展覽（' + home.floor + '）'], ['1F', '1F'], ['2F', '2F'], ['4F', '4F']] }), { id: 'f-floor' }) +
       field('展區', input({ id: 'f-zone', value: d.zone, bind: 'zone', disabled: ro, hint: 1 }), { id: 'f-zone', hint: '留空就跟著展覽，現在是「' + esc(home.zone) + '」。位置不同才填，例如「走廊延伸展區」。' }) + '</div></div></section>';
   }

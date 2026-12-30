@@ -113,6 +113,11 @@
     return '<div class="seg" role="radiogroup" aria-label="' + esc(o.label || name) + '">' + options.map(([v, l, ic]) =>
       '<label class="seg__opt"><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (String(v) === String(value) ? ' checked' : '') + (o.act ? ' data-change="' + o.act + '"' : '') + (o.bind ? ' data-f="' + o.bind + '"' : '') + (o.disabled ? ' disabled' : '') + '><span>' + (ic ? icon(ic) : '') + esc(l) + '</span></label>').join('') + '</div>';
   }
+  /* 單選清單：填資料時從幾種裡選一種，每種可附說明。切換檢視或篩選用 seg。options：[[value,label,說明]]；by＝標題的 id */
+  function radios(name, options, value, o) {
+    return '<div class="picklist" role="radiogroup" aria-labelledby="' + o.by + '">' + options.map(([v, l, d]) =>
+      '<label class="picklist__item"><input type="radio" id="' + name + '-' + v + '" name="' + name + '" value="' + esc(v) + '"' + (v === value ? ' checked' : '') + (o.bind ? ' data-f="' + o.bind + '"' : '') + (o.disabled ? ' disabled' : '') + '><span><b>' + esc(l) + '</b>' + (d ? '<small>' + esc(d) + '</small>' : '') + '</span></label>').join('') + '</div>';
+  }
   const chip = (label, on, o) => '<button type="button" class="chip" aria-pressed="' + (on ? 'true' : 'false') + '"' + (o && o.act ? ' data-act="' + o.act + '"' : '') + data(o && o.data) + (o && o.disabled ? ' disabled' : '') + '>' + esc(label) + (o && o.n != null ? '<span class="chip__n">' + o.n + '</span>' : '') + '</button>';
   const search = o => '<label class="search">' + icon('search') + '<span class="sr-only">' + esc(o.label) + '</span><input class="input" type="search" id="' + o.id + '" value="' + esc(o.value) + '" placeholder="' + esc(o.placeholder) + '"' + (o.act ? ' data-input="' + o.act + '"' : '') + '></label>';
 
@@ -631,7 +636,7 @@
     if (n) { e.preventDefault(); n.focus(); n.click(); }
   });
 
-  window.UI = { announce, esc, icon, fmtSize, fmtDur, fmtTime, fmtShort, btn, tag, field, input, pwField, pwToggle, textarea, select, toggle, check, seg, chip, search, tabs, crumb, empty, notice, feed, checklist, fileRow, filePick,
+  window.UI = { announce, esc, icon, fmtSize, fmtDur, fmtTime, fmtShort, btn, tag, field, input, pwField, pwToggle, textarea, select, toggle, check, seg, radios, chip, search, tabs, crumb, empty, notice, feed, checklist, fileRow, filePick,
     download, downloadCsv, parseCsv, fmtN, stat, colChart, barList, stars,
     dialog, closeAll, confirm, toast, readImage, readPlan, readAudio, readVideo, toggleAudio, stopAudio, mapPicker, planAligner, areaEditor, miniMap, mapView, legend, openCount: () => stack.length };
 })();
