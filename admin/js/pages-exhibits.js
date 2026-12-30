@@ -107,8 +107,8 @@
       const e = r.e, f = e.feed, s = Store.cur(e), href = '#/exhibits/' + e.id;
       const tags = ISSUE_KEYS.filter(k => r.c[k]).map(k => tag(Store.ISSUE[k] + ' ' + r.c[k], L.issue === k ? 'warn' : 'outline', null)).join('');
       return '<tr>' + (editor ? '<td class="nowrap">' + (filtered ? '' : btn('上移', { variant: 'ghost', sm: true, icon: 'arrow-up', iconOnly: true, act: 'ex-move', data: { id: e.id, dir: -1 }, disabled: i === 0 }) + btn('下移', { variant: 'ghost', sm: true, icon: 'arrow-down', iconOnly: true, act: 'ex-move', data: { id: e.id, dir: 1 }, disabled: i === rows.length - 1 })) + '</td>' : '') +
-        '<td><div class="cellmedia">' + (s.card ? '<img class="thumb" src="' + esc(Store.imgSrc(s.card)) + '" alt="">' : '<span class="thumb thumb--blank" aria-hidden="true">' + icon('image') + '</span>') + '<div><a class="table__name" href="' + href + '">' + esc(f.name) + '</a><p class="table__sub">' + esc(f.type) + (f.date ? '・' + esc(f.date) : '') + '</p></div></div></td>' +
-        '<td class="nowrap">' + esc(f.floor) + ' ' + esc(f.room.replace(/（.*$/, '')) + '</td>' +
+        '<td><div class="cellmedia">' + (s.card || s.hero ? '<img class="thumb" src="' + esc(Store.imgSrc(s.card || s.hero)) + '" alt="">' : '<span class="thumb thumb--blank" aria-hidden="true">' + icon('image') + '</span>') + '<div><a class="table__name" href="' + href + '">' + esc(f.name) + '</a><p class="table__sub">' + esc(f.type) + (f.date ? '・' + esc(f.date) : '') + '</p></div></div></td>' +
+        '<td class="nowrap">' + esc(f.floor) + ' ' + esc(f.floor === '4F' ? (Store.docLive('floors').rooms[s.room] || { name: '還沒選展室' }).name : f.room.replace(/（.*$/, '')) + '</td>' +
         '<td class="table__num">' + r.gs.length + ' 則</td>' +
         '<td><div class="tags">' + (tags || '<span class="muted">沒有待處理</span>') + '</div></td>' +
         '<td>' + statusTag(e) + '</td>' +
@@ -231,7 +231,7 @@
   function imgField(o) {
     const src = Store.imgSrc(o.file);
     return '<div class="imgfield" id="' + o.id + '" tabindex="-1">' + (src ? '<img class="imgfield__preview" src="' + esc(src) + '" alt="' + esc(o.alt || '') + '">' : '<div class="imgfield__blank"' + (o.error ? ' aria-invalid="true"' : '') + '>' + icon('image', 'ic--lg') + '</div>') +
-      '<div>' + UI.fileRow({ icon: 'image', title: o.title, file: o.file, error: o.upErr || (o.error && !o.file ? o.error : ''), blank: '尚未上傳，JPG 或 PNG，5 MB 以內',
+      '<div>' + UI.fileRow({ icon: 'image', title: o.title, file: o.file, error: o.upErr || (o.error && !o.file ? o.error : ''), blank: o.blank || '尚未上傳，JPG 或 PNG，5 MB 以內',
         actions: o.ro ? '' : UI.filePick(o.file ? '更換圖片' : '上傳圖片', { sm: true, accept: 'image/*', act: o.act, data: o.data, aria: (o.file ? '更換' : '上傳') + o.title }) + (o.more || '') + (o.file && o.removable ? btn('移除' + o.title, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: o.act + '-remove', data: o.data }) : '') }) + (o.below || '') + '</div></div>';
   }
   /* 展室與平面圖（4F 特展）：展覽選在哪一間，展櫃平面圖跟著展覽，一起存草稿、上架或更新 */
@@ -253,14 +253,27 @@
     if (!v || !X || X.d !== d || JSON.stringify(v) === JSON.stringify(p.at)) return;
     d.plan = Object.assign({}, p, { at: v }); App.paint(true); if (n) UI.toast('平面圖位置改好了。導覽點位沒有跟著移動，存檔後到「導覽點位」確認');
   }
+  /* 上傳後照前臺的框裁給館方看。前臺都從圖片正中間裁；沒有橫式圖時，卡片與小圖也用主圖 */
+  function xCrops() {
+    const d = X.d, h = Store.imgSrc(d.hero || d.card), c = Store.imgSrc(d.card || d.hero); if (!h) return '';
+    const one = (k, src, label) => '<figure class="crop"><div class="crop__box crop__box--' + k + '"><img src="' + esc(src) + '" alt=""></div><figcaption>' + label + '</figcaption></figure>';
+    return '<div class="mt-5" id="x-crops"><p class="field__label">在前臺的樣子</p><div class="crops mt-2">' + one('page', h, '展覽頁，下方會放展覽名稱') + one('card', c, '首頁、展覽列表和地圖的卡片') + one('small', c, '找展覽的小圖') + '</div></div>';
+  }
+  /* 比例不合只提醒，不擋上傳 */
+  function xRatio(k) {
+    const f = X.d[k]; if (!f || !f.w || !f.h) return '';
+    const r = f.w / f.h, t = k === 'card' ? (r < 1.3 ? '這張不是橫圖，卡片會裁掉上下。' : r > 2.4 ? '這張偏扁，卡片會裁掉左右兩邊。' : '')
+      : r > 1.15 ? '這張是橫圖，展覽頁會裁掉左右兩邊。' : r < .65 ? '這張偏長，前臺會裁掉上下。' : r < .9 && !X.d.card ? '這張是直圖，卡片會裁掉上下，可以另外上傳橫式圖。' : '';
+    return t ? '<p class="crop__tip mt-2">' + icon('alert', 'ic--sm') + '<span>' + t + '看下方「在前臺的樣子」，重點沒被切到就可以用。</span></p>' : '';
+  }
   function xBasic(rec) {
     const f = rec.feed, d = X.d, ro = !Store.can('edit', rec.id), miss = X.showErr ? xMissing() : [];
     return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
       UI.feed({ url: OFFICIAL, state: X.sync, at: UI.fmtTime(rec.sync.at), disabled: ro, rows: [['展覽名稱', f.name], ['類型', f.type], ['展期', f.date || '常設'], ['樓層與展室', f.floor + ' ' + f.room], ['展覽介紹', f.intro]] }) + '</div></section>' +
       '<section class="card"><div class="card__head"><h2 class="card__title">圖片</h2></div><div class="card__body">' +
       imgField({ id: 'x-hero', title: '主圖', file: d.hero, alt: d.heroAlt, act: 'x-hero', ro, upErr: X.upErr.hero, error: miss.some(m => m.field === 'x-hero') ? '上架前要上傳主圖' : '',
-        below: '<div class="mt-4">' + field('主圖替代文字', input({ id: 'x-alt', value: d.heroAlt, bind: 'heroAlt', disabled: ro, error: X.showErr && !d.heroAlt.trim(), hint: 1 }), { id: 'x-alt', req: '上架必填', error: X.showErr && !d.heroAlt.trim() ? '描述圖片內容' : '', hint: '描述圖片裡有什麼，使用報讀軟體的觀眾會聽到這段文字。' }) + '</div>' }) +
-      '<div class="mt-5">' + imgField({ id: 'x-card', title: '卡片圖', file: d.card, act: 'x-card', ro, upErr: X.upErr.card, below: '<p class="field__hint">用在首頁「現正展出」和展覽列表的卡片。</p>' }) + '</div></div></section>' + xRoom(rec);
+        below: '<p class="field__hint">所有位置都能用。建議正方形 1400 × 1400，重點放中間。</p>' + xRatio('hero') + '<div class="mt-4">' + field('主圖替代文字', input({ id: 'x-alt', value: d.heroAlt, bind: 'heroAlt', disabled: ro, error: X.showErr && !d.heroAlt.trim(), hint: 1 }), { id: 'x-alt', req: '上架必填', error: X.showErr && !d.heroAlt.trim() ? '描述圖片內容' : '', hint: '描述圖片裡有什麼，使用報讀軟體的觀眾會聽到這段文字。' }) + '</div>' }) +
+      '<div class="mt-5">' + imgField({ id: 'x-card', title: '橫式圖', file: d.card, act: 'x-card', ro, removable: true, blank: '選填，沒有就用主圖。JPG 或 PNG，5 MB 以內', upErr: X.upErr.card, below: '<p class="field__hint">用在首頁、展覽列表和地圖的卡片。建議 5:3，1500 × 900。有橫式圖時，主圖可以改放直式 1000 × 1400，展覽頁最完整。</p>' + xRatio('card') }) + '</div>' + xCrops() + '</div></section>' + xRoom(rec);
   }
   function xExtras(rec) {
     const ro = !Store.can('edit', rec.id), list = X.d.extras;
@@ -307,8 +320,8 @@
     },
     onField(path, v) { setPath(X.d, path, v); App.patch('x-head', xHead()); },
     files: {
-      'x-hero'(f) { UI.readImage(f).then(m => { X.d.hero = { mid: Store.addMedia(m), name: m.name, size: m.size }; X.upErr.hero = ''; App.paint(true); }).catch(e => { X.upErr.hero = e.message; App.paint(true); }); },
-      'x-card'(f) { UI.readImage(f).then(m => { X.d.card = { mid: Store.addMedia(m), name: m.name, size: m.size }; X.upErr.card = ''; App.paint(true); }).catch(e => { X.upErr.card = e.message; App.paint(true); }); },
+      'x-hero'(f) { UI.readImage(f).then(m => { X.d.hero = { mid: Store.addMedia(m), name: m.name, size: m.size, w: m.w, h: m.h }; X.upErr.hero = ''; App.paint(true); }).catch(e => { X.upErr.hero = e.message; App.paint(true); }); },
+      'x-card'(f) { UI.readImage(f).then(m => { X.d.card = { mid: Store.addMedia(m), name: m.name, size: m.size, w: m.w, h: m.h }; X.upErr.card = ''; App.paint(true); }).catch(e => { X.upErr.card = e.message; App.paint(true); }); },
       'x-plan'(f) {
         const d = X.d;
         UI.readPlan(f).then(m => {
@@ -346,6 +359,7 @@
       },
       'x-plan-align'() { xPlanAlign(); },
       'x-plan-remove'() { X.d.plan = null; App.paint(true); },
+      'x-card-remove'() { X.d.card = null; X.upErr.card = ''; App.paint(true); },
       'x-extra-remove'(el) { X.d.extras.splice(+el.dataset.i, 1); App.paint(true); },
       'x-video'() {
         UI.dialog({ title: '加入影片連結', body: field('影片名稱', input({ id: 'xv-name', value: '', attrs: { 'data-autofocus': true } }), { id: 'xv-name' }) + field('影片網址', input({ id: 'xv-url', value: '', placeholder: 'https://', hint: 1 }), { id: 'xv-url', hint: '貼上 YouTube 或 imedia 的影片網址。' }) + '<p class="field__error hide mt-2" id="xv-err">' + icon('alert-circle', 'ic--sm') + '<span>請填寫名稱，網址要以 https:// 開頭</span></p>',

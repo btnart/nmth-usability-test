@@ -463,6 +463,13 @@ button.checklist__item:focus-visible{outline-offset:-2px}
 .imgfield{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--sp-5);align-items:start}
 .imgfield__preview{width:200px;height:134px;border-radius:var(--r-2);object-fit:cover;background:var(--n-100)}
 .imgfield__blank{width:200px;height:134px;border-radius:var(--r-2);border:1.5px dashed var(--border-input);background:var(--surface-2);color:var(--text-2);display:grid;place-items:center}
+.crops{display:flex;flex-wrap:wrap;gap:var(--sp-5);align-items:flex-end}
+.crop{margin:0} .crop figcaption{margin-top:6px;font-size:13px;color:var(--text-2);max-width:200px}
+.crop__box{position:relative;overflow:hidden;border-radius:var(--r-2);background:var(--n-100)} .crop__box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* 前臺展覽頁的圖比框左右各寬 24px，照樣畫 */
+.crop__box--page{width:142px;height:200px} .crop__box--page img{left:-7.34%;width:114.68%;max-width:none} .crop__box--page::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,0) 18%,rgba(0,0,0,.38) 48%,rgba(0,0,0,.82))}
+.crop__box--card{width:200px;height:119px} .crop__box--small{width:64px;height:64px}
+.crop__tip{display:flex;gap:6px;align-items:flex-start;font-size:13px;color:var(--warn-700)}
 .imgfield__blank[aria-invalid="true"]{border-color:var(--danger-700);background:var(--danger-50);color:var(--danger-700)}
 /* 一則導覽的多張圖片 */
 .imglist>*+*{margin-top:var(--sp-5);padding-top:var(--sp-5);border-top:1px solid var(--n-100)}

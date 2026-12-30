@@ -142,7 +142,7 @@
         Object.defineProperty(x, 'meta', { configurable: true, enumerable: true, get() { const l = guideIds(e.id); return [l.length + ' 個導覽點・約 ' + Math.round(l.reduce((n, id) => n + (ITEMS[id] || { d: 0 }).d, 0) / 60) + ' 分鐘', esc(place)]; } });
       }
       if (s && (!o || !same(s.hero, o.hero))) x.hero = pic(s.hero || s.card);
-      if (s && (!o || !same(s.card, o.card))) x.card = pic(s.card || s.hero);
+      if (s && (!o || !same(s.card, o.card) || !same(s.hero, o.hero))) x.card = pic(s.card || s.hero);   /* 沒有橫式圖：卡片跟著主圖 */
       EXHIBITIONS[e.id] = x;
       if (s) okEx[e.id] = { units };
       if (e.id === 'perm') fill(PERM_UNITS, units.map(u => esc(u.name)));
