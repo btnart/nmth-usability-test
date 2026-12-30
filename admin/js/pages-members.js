@@ -173,7 +173,8 @@
      批次匯入匯出（F11）：在展覽編輯頁的「導覽結構」
      ===================================================================== */
   const COLS = [['id', '識別碼'], ['no', '編號'], ['name.zh', '名稱（繁體中文）'], ['name.en', '名稱（English）'], ['name.ja', '名稱（日本語）'], ['name.ko', '名稱（한국어）'], ['kind', '導覽類型'], ['unit', '所屬單元'], ['floor', '樓層'], ['zone', '展區'], ['alt', '圖片替代文字'],
-    ['text.zh', '內容（繁體中文）'], ['text.en', '內容（English）'], ['text.ja', '內容（日本語）'], ['text.ko', '內容（한국어）'], ['status', '狀態（只供參考，匯入時不會改）']];
+    ['text.zh', '內容（繁體中文）'], ['text.en', '內容（English）'], ['text.ja', '內容（日本語）'], ['text.ko', '內容（한국어）'],
+    ['desc.zh', '介紹文字（繁體中文）'], ['desc.en', '介紹文字（English）'], ['desc.ja', '介紹文字（日本語）'], ['desc.ko', '介紹文字（한국어）'], ['status', '狀態（只供參考，匯入時不會改）']];
   const KIND = { voice: '語音', text: '文字' };
   const get = (s, k) => k.split('.').reduce((o, x) => (o == null ? '' : o[x]), s);
   const setv = (s, k, v) => { const ks = k.split('.'), last = ks.pop(); ks.reduce((o, x) => o[x], s)[last] = v; };
@@ -188,7 +189,7 @@
   const SKIP = ['說明', '範例'];
   function templateCsv(ex) {
     const e = Store.exhibit(ex), us = Store.unitsOf(ex), tr = '可以空白，匯入後再用 AI 翻譯或補上';
-    const how = { no: '語音導覽填三位數字，不能和別則重複；文字導覽留空白', 'name.zh': '必填。新增的導覽，識別碼留空白；「說明」和「範例」這兩列匯入時會略過，不用刪', 'name.en': tr, 'name.ja': tr, 'name.ko': tr, kind: '填「語音」或「文字」', unit: us.length ? '填單元名稱：' + us.map(u => u.name).join('、') + '。不分單元就填「' + Store.ORPHAN + '」' : '這檔展覽沒有單元，填「' + Store.ORPHAN + '」', floor: '填 1F、2F 或 4F', zone: '可以空白', alt: '描述圖片裡有什麼。圖片與音檔匯入後在編輯頁上傳', 'text.zh': '語音導覽填逐字稿，文字導覽填介紹文字', 'text.en': tr, 'text.ja': tr, 'text.ko': tr, status: '不用填，匯入後都是草稿' };
+    const how = { no: '語音導覽填三位數字，不能和別則重複；文字導覽留空白', 'name.zh': '必填。新增的導覽，識別碼留空白；「說明」和「範例」這兩列匯入時會略過，不用刪', 'name.en': tr, 'name.ja': tr, 'name.ko': tr, kind: '填「語音」或「文字」', unit: us.length ? '填單元名稱：' + us.map(u => u.name).join('、') + '。不分單元就填「' + Store.ORPHAN + '」' : '這檔展覽沒有單元，填「' + Store.ORPHAN + '」', floor: '填 1F、2F 或 4F', zone: '可以空白', alt: '描述圖片裡有什麼。圖片與音檔匯入後在編輯頁上傳', 'text.zh': '語音導覽填逐字稿，文字導覽填介紹文字', 'text.en': tr, 'text.ja': tr, 'text.ko': tr, 'desc.zh': '選填。只有語音導覽、而且介紹文字和逐字稿不同才填；文字導覽留空白', 'desc.en': tr, 'desc.ja': tr, 'desc.ko': tr, status: '不用填，匯入後都是草稿' };
     const demo = { id: '範例', no: '901', 'name.zh': '導覽名稱', kind: '語音', unit: us.length ? us[0].name : Store.ORPHAN, floor: '2F', zone: '展區名稱', alt: '木製神像的正面照片', 'text.zh': '音檔唸的內容。' };
     UI.downloadCsv(e.feed.name.split('：')[0] + '_導覽內容範本.csv', [COLS.map(c => c[1]), COLS.map(([k]) => (k === 'id' ? '說明' : how[k])), COLS.map(([k]) => demo[k] || '')]);
     UI.toast('已下載範本。從第 4 列開始填，存成 CSV 再匯入');
@@ -207,7 +208,7 @@
       if (SKIP.includes(id)) { if (id === '範例') warns.push('第 ' + line + ' 列的識別碼是「範例」，這一列會略過。要匯入這一列，請把識別碼清空。'); return; }
       const rec = id ? Store.guide(id) : null;
       if (id && (!rec || rec.ex !== ex)) { errors.push('第 ' + line + ' 列：識別碼「' + id + '」不是這檔展覽的導覽內容。'); return; }
-      const before = rec ? Store.cur(rec) : Store.blankGuide(ex, ''), snap = Store.clone(before), lab = [];
+      const before = rec ? Store.cur(rec) : Store.blankGuide(ex, ''), snap = Object.assign(Store.clone(before), { desc: Object.assign({ zh: '', en: '', ja: '', ko: '' }, before.desc) }), lab = [];
       const put = (k, v, label) => { if (v == null || (!rec && v === '')) return; if ((get(snap, k) || '') !== v) { lab.push({ label, before: get(snap, k) || '', after: v }); setv(snap, k, v); } };
       COLS.forEach(([k, label]) => {
         if (['id', 'status', 'kind', 'unit', 'no', 'floor'].includes(k)) return;
@@ -215,6 +216,7 @@
       });
       const kind = val('kind');
       if (kind != null && kind !== '') { const kk = Object.keys(KIND).find(x => KIND[x] === kind); if (!kk) { errors.push('第 ' + line + ' 列：導覽類型要填「語音」或「文字」，現在是「' + kind + '」。'); return; } if (snap.kind !== kk) { lab.push({ label: '導覽類型', before: KIND[snap.kind], after: kind }); snap.kind = kk; } }
+      if (snap.kind === 'text' && Object.keys(snap.desc).some(l => Store.descOf(snap, l))) { errors.push('第 ' + line + ' 列：文字導覽的介紹文字填在「內容」欄，「介紹文字」欄要留空白。'); return; }
       let un = val('unit'), toUnit = false;
       if (un != null && rec && units[un] === Store.unitKey(rec)) { /* 維持原樣：單元已經不在的導覽仍記著原本的單元；展覽草稿裡拖過單元的也以草稿為準 */ }
       else if (un != null) {
@@ -231,9 +233,9 @@
       }
       if (!snap.name.zh.trim()) { errors.push('第 ' + line + ' 列：新增的導覽內容要有繁體中文名稱。'); return; }
       /* 外文有內容就算人工填寫、待審核；清空＝未建立 */
-      Store.FOREIGN.forEach(l => { const has = (snap.name[l] || '').trim() || (snap.text[l] || '').trim(), was = lab.some(x => x.label.indexOf('（' + st().langs.find(y => y.k === l).n + '）') > 0);
+      Store.FOREIGN.forEach(l => { const has = Store.hasTr(snap, l), was = lab.some(x => x.label.indexOf('（' + st().langs.find(y => y.k === l).n + '）') > 0);
         if (!has) delete snap.tr[l]; else if (was || !snap.tr[l]) snap.tr[l] = { s: 'draft', src: Store.srcKey(snap) }; });
-      const name = snap.name.zh || before.name.zh;
+      Store.tidyDesc(snap); const name = snap.name.zh || before.name.zh;
       if (!rec) { plan.push({ id: null, snap }); rows.push({ name, kind: 'add', changes: lab }); }
       else if (lab.length) { plan.push({ id: rec.id, snap, toUnit }); rows.push({ name, kind: 'upd', changes: lab }); }
       else rows.push({ name, kind: 'same', changes: [] });

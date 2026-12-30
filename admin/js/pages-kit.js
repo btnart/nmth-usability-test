@@ -220,5 +220,38 @@
     return E;
   }
 
-  window.KIT = { ListOrder, AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, planOver, planHome, planPins, exShort, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
+  /* ---------- 在頁面上直接改位置：點一下放位置、拖曳圓點、方向鍵微調（導覽點位、設施點位、園區共用） ----------
+     o：page（頁面 id）、box（地圖外框的 id）、map()、pos()（目前位置，沒有就 null）、move({x,y})、done() */
+  function mapEdit(o) {
+    const stage = e => (App.ctx.id === o.page && e.target.closest ? e.target.closest('#' + o.box + ' .mapview.is-edit') : null);
+    const c = (v, max) => Math.max(0, Math.min(max, Math.round(v))), move = p => { const m = o.map(), q = { x: c(p.x, m.w), y: c(p.y, m.h) }; o.move(q); return q; };
+    const at = (e, el) => { const r = el.querySelector('img').getBoundingClientRect(), m = o.map(); return { x: (e.clientX - r.left) / r.width * m.w, y: (e.clientY - r.top) / r.height * m.h }; };
+    const done = () => { o.done(); const p = document.querySelector('#' + o.box + ' .pin--current'); if (p) p.focus({ preventScroll: true }); };
+    let drag = null, moved = false;
+    document.addEventListener('pointerdown', e => { moved = false; const s = stage(e); if (!s || e.button || !e.target.closest('.pin--current')) return; drag = s; s.setPointerCapture(e.pointerId); });
+    document.addEventListener('pointermove', e => {
+      if (!drag) return; if (!drag.isConnected) { drag = null; return; }
+      const m = o.map(), p = drag.querySelector('.pin--current'), q = move(at(e, drag)); moved = true; p.style.setProperty('--x', q.x / m.w * 100); p.style.setProperty('--y', q.y / m.h * 100);
+    });
+    const end = () => { if (!drag) return; drag = null; if (moved) done(); };
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+    document.addEventListener('click', e => { const s = stage(e); if (moved) { moved = false; return; } if (!s || e.target.closest('.pin--current,.mpin')) return; move(at(e, s)); done(); });
+    document.addEventListener('keydown', e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], s = d && stage(e); if (!s || !e.target.closest('.pin--current')) return;
+      const p = o.pos(), k = e.shiftKey ? 20 : 4; e.preventDefault(); move({ x: p.x + d[0] * k, y: p.y + d[1] * k }); done();
+    });
+  }
+  /* 點一列就在下面展開編輯。o：id、act、on（展開中）、ro、name、cells、cols（含操作欄的欄數）、panel */
+  const openRow = o => '<tr class="table__open' + (o.on ? ' is-selected' : '') + '" id="row-' + o.id + '" data-act="' + o.act + '" data-id="' + o.id + '">' + o.cells + '<td class="table__act">' +
+    btn(o.on ? '收合' : o.ro ? '查看' : '編輯', { variant: 'ghost', sm: true, icon: o.on ? 'x' : o.ro ? 'eye' : 'edit', act: o.act, data: { id: o.id }, attrs: { id: 'row-btn-' + o.id, 'aria-expanded': o.on ? 'true' : 'false', 'aria-label': (o.on ? '收合 ' : o.ro ? '查看 ' : '編輯 ') + o.name } }) + '</td></tr>' +
+    (o.on ? '<tr class="table__detail" id="row-panel-' + o.id + '"><td colspan="' + o.cols + '">' + o.panel + '</td></tr>' : '');
+  /* 展開後讓那一列留在畫面上 */
+  const showRow = id => {
+    const r = document.getElementById('row-' + id); if (!r) return;
+    const top = r.getBoundingClientRect().top, bottom = (document.getElementById('row-panel-' + id) || r).getBoundingClientRect().bottom;
+    if (top < 190 || bottom > innerHeight) window.scrollBy(0, top - 190);
+  };
+  const MAP_HOW = '拖曳地圖上的圓點，或點一下要放的地方。圓點也能用方向鍵移動，按住 Shift 一次移動比較多。';
+
+  window.KIT = { mapEdit, openRow, showRow, MAP_HOW, ListOrder, AI_FAIL, aiFailNote, clearAiFail, diffBy, mlRows, trRows, ML, mlAi, pinCard, pinEdit, pinOthers, planOver, planHome, planPins, exShort, Editor, listHead, moveBtns, refocusMove, fmtMin, parseDur, onDrag, str };
 })();

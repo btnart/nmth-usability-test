@@ -39,7 +39,12 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const now = () => new Date().toISOString();
   const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
-  const srcKey = snap => hash((snap.name.zh || '') + '\u0001' + (snap.text.zh || '') + (snap.intro ? '\u0001' + (snap.intro.zh || '') : ''));
+  /* desc＝語音導覽另外寫的介紹文字（選填，沒有就用逐字稿）。沒填時不影響原本的翻譯狀態 */
+  const descOf = (snap, l) => ((snap.desc || {})[l] || '').trim();
+  const srcKey = snap => hash((snap.name.zh || '') + '\u0001' + (snap.text.zh || '') + (snap.intro ? '\u0001' + (snap.intro.zh || '') : '') + (descOf(snap, 'zh') ? '\u0001d' + descOf(snap, 'zh') : ''));
+  const hasTr = (snap, l) => !!((snap.name[l] || '').trim() || (snap.text[l] || '').trim() || descOf(snap, l));
+  /* 存檔前：文字導覽沒有另外的介紹文字；全部空白就不留 */
+  const tidyDesc = snap => { if (snap.desc && (snap.kind === 'text' || !Object.keys(snap.desc).some(l => descOf(snap, l)))) delete snap.desc; return snap; };
   const L4 = zh => ({ zh: zh || '', en: '', ja: '', ko: '' });
   const F = src => (src ? { src, name: src.split('/').pop() } : null);
 
@@ -461,7 +466,7 @@
 
   /* ---------- 多語狀態 ---------- */
   function trState(snap, l) {
-    const t = snap.tr[l], has = (snap.name[l] || '').trim() || (snap.text[l] || '').trim();
+    const t = snap.tr[l], has = hasTr(snap, l);
     if (!t && !has) return 'none';
     if (!t) return 'draft';
     if (t.src !== srcKey(snap)) return 'stale';
@@ -667,6 +672,7 @@
     const L = state.langs, un = u => (u ? unitName(ex, u) || ORPHAN : ORPHAN);
     L.forEach(l => add('名稱（' + l.n + '）', a.name[l.k], b.name[l.k]));
     L.forEach(l => add('內容（' + l.n + '）', a.text[l.k], b.text[l.k], true));
+    L.forEach(l => add('介紹文字（' + l.n + '）', (a.desc || {})[l.k], (b.desc || {})[l.k], true));
     FOREIGN.forEach(l => add('翻譯狀態（' + L.find(x => x.k === l).n + '）', TR_STATE[trState(a, l)].label, TR_STATE[trState(b, l)].label));
     add('導覽類型', a.kind === 'voice' ? '語音導覽' : '文字導覽', b.kind === 'voice' ? '語音導覽' : '文字導覽');
     add('三位數編號', a.no, b.no);
@@ -822,7 +828,7 @@
     cur, curV, liveSnap, viewSnap, canDraft, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, draftUnitOf, placeOf, guideImgs, altMiss, altField, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
-    guide, guidesOf, guideName, guidePlace, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
+    descOf, hasTr, tidyDesc, guide, guidesOf, guideName, guidePlace, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
     trState, pin, setPin, savePin, pinFloor, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
     COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem,
     planOf, planSvg, zones, zoneName, zoneExs, roomUse, roomClash, DOCS, doc, docLive, saveDoc, restoreDoc,

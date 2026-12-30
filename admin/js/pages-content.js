@@ -424,7 +424,8 @@
   /* =====================================================================
      導覽點位（F5）：總覽地圖＋清單
      ===================================================================== */
-  const PV = { floor: '2F', kinds: { guide: true, sign: true, stop: true }, tbd: false, q: '', sel: '', val: null, clear: false };
+  const PV = { floor: '2F', kinds: { guide: true, sign: true, stop: true }, tbd: false, q: '', sel: '', keep: '', val: null };
+  const focusRow = id => { const b = document.getElementById('row-btn-' + id); if (b) b.focus({ preventScroll: true }); };
   const KIND = { guide: '導覽內容', sign: '手語影片', stop: '路線站點' };
   function pinItems() {
     const out = [];
@@ -440,9 +441,10 @@
     return out;
   }
   function pinsList(items) {
-    const q = PV.q.trim();
-    const list = items.filter(x => x.floor === PV.floor && PV.kinds[x.kind] && (!PV.tbd || x.tbd) && (!q || x.name.includes(q) || x.sub.includes(q)))
-      .sort((a, b) => (b.tbd - a.tbd) || a.name.localeCompare(b.name, 'zh-Hant'));
+    /* 待確認的排前面；剛確認好的那一筆先留在原位，不會突然跳走 */
+    const q = PV.q.trim(), first = x => x.tbd || (x.id === PV.keep && x.id === PV.sel);
+    const list = items.filter(x => x.floor === PV.floor && PV.kinds[x.kind] && (!PV.tbd || first(x)) && (!q || x.name.includes(q) || x.sub.includes(q)))
+      .sort((a, b) => (first(b) - first(a)) || a.name.localeCompare(b.name, 'zh-Hant'));
     return list;
   }
   /* 選取的那一筆直接在這一頁的地圖上改：PV.val 是還沒套用的新位置 */
@@ -464,21 +466,22 @@
     return UI.mapView(st().maps[PV.floor], pins, { over: planOver(PV.floor, { first: sel && sel.ex }), sel: PV.sel, act: 'pv-sel', edit: can ? { name: sel.name, at: pos && pos.floor === PV.floor ? pos : null } : null });
   }
   const pvLive = it => { const can = Store.canGo(it.rec, it.ex); return (can ? '到編輯頁' : '') + PX.goLive(it.rec, can); };
-  function pinsDetail(sel) {
-    if (!sel) return '';
+  /* 展開的編輯區：放在清單那一列底下；這一筆不在目前的清單裡（換了樓層、被篩掉）就單獨放在最上面 */
+  function pinsPanel(sel) {
     const can = pvCan(sel), p = pvPos(sel), m = st().maps[PV.floor], here = p && p.floor === PV.floor;
-    return '<section class="card" id="pv-detail"><div class="card__head"><h2 class="card__title">' + esc(sel.name) + '</h2>' + tag(KIND[sel.kind], 'brand', null) + '<span class="card__grow"></span>' + btn('取消選取', { variant: 'ghost', sm: true, icon: 'x', iconOnly: true, act: 'pv-close' }) + '</div><div class="card__body"><div class="stack stack--sm">' +
-      '<p class="small muted">' + esc(sel.sub) + '</p><p class="strong" id="pv-now" role="status">' + pvNow(sel) + '</p>' +
-      (can ? '<p class="small muted">' + (here ? '拖曳地圖上的圓點，或點一下要放的地方。圓點也能用方向鍵移動，按住 Shift 一次移動比較多。' : '點一下左邊的地圖，把位置' + (p ? '改到' : '放在') + esc(m.name) + '。要放到其他樓層，先在上面切換。') + '</p>' +
+    return '<div class="stack stack--sm" id="pv-detail"><p class="strong" id="pv-now" role="status">' + pvNow(sel) + '</p>' +
+      (can ? '<p class="small muted">' + (here ? KIT.MAP_HOW : '點一下左邊的地圖，把位置' + (p ? '改到' : '放在') + esc(m.name) + '。要放到其他樓層，先在上面切換。') + '</p>' +
         '<div class="fieldrow">' + UI.field('X', UI.input({ id: 'pv-x', type: 'number', value: here ? Math.round(p.x) : '', attrs: { min: 0, max: m.w, inputmode: 'numeric', 'data-input': 'pv-xy', 'data-change': 'pv-xy-end' } }), { id: 'pv-x' }) + UI.field('Y', UI.input({ id: 'pv-y', type: 'number', value: here ? Math.round(p.y) : '', attrs: { min: 0, max: m.h, inputmode: 'numeric', 'data-input': 'pv-xy', 'data-change': 'pv-xy-end' } }), { id: 'pv-y' }) + '</div>' +
         '<div class="row">' + btn(pvLabel(sel), { variant: 'primary', icon: 'check', act: 'pv-apply', disabled: !pvReady(sel) }) + btn('復原', { act: 'pv-undo', cls: PV.val ? '' : 'hide' }) + btn('清除位置', { variant: 'ghost', act: 'pv-clear', cls: sel.p && !PV.val ? '' : 'hide' }) + '</div><p class="small muted">' + (sel.rec ? '位置會存成草稿，' + pvLive(sel) + '。' : '站點是多條路線共用的，套用後前臺立即更新。') + '</p>' : '') +
-      '<div class="row">' + (can ? btn('放大地圖編輯', { variant: 'ghost', icon: 'search', act: 'pv-edit', data: { id: sel.id } }) : '') + '<a class="btn btn--ghost" href="' + sel.to + '">' + icon('edit') + '<span>' + (can ? '前往編輯頁' : '前往內容頁') + '</span></a></div></div></div></section>';
+      '<div class="row">' + (can ? btn('放大地圖編輯', { variant: 'ghost', sm: true, icon: 'search', act: 'pv-edit', data: { id: sel.id } }) : '') + '<a class="btn btn--ghost btn--sm" href="' + sel.to + '">' + icon('edit') + '<span>' + (can ? '改文字、圖片等內容' : '前往內容頁') + '</span></a></div></div>';
   }
   function pinsSide(items, list) {
-    const detail = pinsDetail(items.find(x => x.id === PV.sel));
-    const rows = list.length ? list.map(x => '<tr' + (x.id === PV.sel ? ' class="is-selected"' : '') + ' id="pv-row-' + x.id + '"><td><button type="button" class="linkbtn table__name" data-act="pv-sel" data-id="' + x.id + '">' + esc(x.name) + '</button><p class="table__sub">' + esc(KIND[x.kind] + '・' + x.sub.replace(/^[^・]*・/, '')) + '</p></td><td><div class="tags">' + pinTag(x.id) + '</div></td></tr>').join('')
-      : '<tr class="table__empty"><td colspan="2">這一層沒有符合條件的項目。</td></tr>';
-    return detail + '<section class="card"><div class="card__head"><h2 class="card__title">清單</h2><span class="card__meta">' + list.length + ' 筆・位置待確認排在前面</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">' + esc(st().maps[PV.floor].name) + ' 的位置</caption><thead><tr><th scope="col">項目</th><th scope="col">位置</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></section>';
+    const sel = items.find(x => x.id === PV.sel), out = sel && !list.includes(sel);
+    const rows = list.length ? list.map(x => KIT.openRow({ id: x.id, act: 'pv-sel', on: x.id === PV.sel, ro: !pvCan(x), name: x.name, cols: 3, panel: x.id === PV.sel ? pinsPanel(x) : '',
+      cells: '<td><span class="table__name">' + esc(x.name) + '</span><p class="table__sub">' + esc(KIND[x.kind] + '・' + x.sub.replace(/^[^・]*・/, '')) + '</p></td><td><div class="tags">' + pinTag(x.id) + '</div></td>' })).join('')
+      : '<tr class="table__empty"><td colspan="3">這一層沒有符合條件的項目。</td></tr>';
+    return (out ? '<section class="card"><div class="card__head"><h2 class="card__title">' + esc(sel.name) + '</h2>' + tag(KIND[sel.kind], 'brand', null) + '<span class="card__grow"></span>' + btn('取消選取', { variant: 'ghost', sm: true, icon: 'x', iconOnly: true, act: 'pv-close' }) + '</div><div class="card__body">' + pinsPanel(sel) + '</div></section>' : '') +
+      '<section class="card"><div class="card__head"><h2 class="card__title">清單</h2><span class="card__meta">' + list.length + ' 筆' + (list.some(pvCan) ? '・點一筆就能改位置' : '') + '</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">' + esc(st().maps[PV.floor].name) + ' 的位置</caption><thead><tr><th scope="col" class="table__grow">項目</th><th scope="col">位置</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div></section>';
   }
   function pvMove(p) { const m = st().maps[PV.floor], c = (v, max) => Math.max(0, Math.min(max, Math.round(v))); PV.val = { floor: PV.floor, x: c(p.x, m.w), y: c(p.y, m.h) }; }
   function pvSave(it, p) {
@@ -493,32 +496,14 @@
     const it = pvSel(), ok = await UI.confirm({ title: '位置還沒儲存', body: '<p>「' + esc(it ? it.name : '') + '」移動過的位置還沒儲存，離開就會回到原本的位置。</p>', ok: '不儲存', cancel: '繼續編輯' });
     if (ok) PV.val = null; return ok;
   }
-  /* 頁內地圖：點一下放位置、拖曳圓點、方向鍵微調 */
-  (function () {
-    const stage = e => (App.ctx.id === 'pins' && e.target.closest ? e.target.closest('#pv-map .mapview.is-edit') : null);
-    const at = (e, el) => { const r = el.querySelector('img').getBoundingClientRect(), m = st().maps[PV.floor]; return { x: (e.clientX - r.left) / r.width * m.w, y: (e.clientY - r.top) / r.height * m.h }; };
-    const done = () => { App.paint(true); const p = document.querySelector('#pv-map .pin--current'); if (p) p.focus({ preventScroll: true }); };
-    let drag = null, moved = false;
-    document.addEventListener('pointerdown', e => { moved = false; const s = stage(e); if (!s || e.button || !e.target.closest('.pin--current')) return; drag = s; s.setPointerCapture(e.pointerId); });
-    document.addEventListener('pointermove', e => {
-      if (!drag) return; if (!drag.isConnected) { drag = null; return; }
-      const m = st().maps[PV.floor], p = drag.querySelector('.pin--current'); moved = true; pvMove(at(e, drag)); p.style.setProperty('--x', PV.val.x / m.w * 100); p.style.setProperty('--y', PV.val.y / m.h * 100);
-    });
-    const end = () => { if (!drag) return; drag = null; if (moved) done(); };
-    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
-    document.addEventListener('click', e => { const s = stage(e); if (moved) { moved = false; return; } if (!s || e.target.closest('.pin--current,.mpin')) return; pvMove(at(e, s)); done(); });
-    document.addEventListener('keydown', e => {
-      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], s = d && stage(e); if (!s || !e.target.closest('.pin--current')) return;
-      const p = pvPos(pvSel()), k = e.shiftKey ? 20 : 4; e.preventDefault(); pvMove({ x: p.x + d[0] * k, y: p.y + d[1] * k }); done();
-    });
-  })();
+  KIT.mapEdit({ page: 'pins', box: 'pv-map', map: () => st().maps[PV.floor], pos: () => pvPos(pvSel()), move: pvMove, done: () => App.paint(true) });
   App.page('pins', {
     route: /^pins$/, nav: 'pins',
     exit() { PV.val = null; },
     dirty: () => !!PV.val, leave: cb => pvLeave().then(cb),
     enter(ctx) {
       PV.val = null; const items = pinItems();
-      if (ctx.query.sel) { const it = items.find(x => x.id === ctx.query.sel); if (it) { PV.sel = it.id; PV.floor = it.floor; return; } }
+      if (ctx.query.sel) { const it = items.find(x => x.id === ctx.query.sel); if (it) { PV.sel = it.id; PV.keep = it.tbd ? it.id : ''; PV.floor = it.floor; setTimeout(() => KIT.showRow(it.id)); return; } }
       /* 目前這一層沒有這個身分看得到的資料：換到第一個有資料的樓層 */
       if (!items.some(x => x.floor === PV.floor)) { const f = ['2F', '4F', '1F', 'site'].find(k => items.some(x => x.floor === k)); if (f) { PV.floor = f; PV.sel = ''; } }
     },
@@ -544,13 +529,13 @@
       'pv-tbd'() { PV.tbd = !PV.tbd; App.paint(true); },
       'pv-q'(el) { PV.q = el.value; const items = pinItems(); App.patch('pv-side', pinsSide(items, pinsList(items))); },
       async 'pv-sel'(el) {
-        const id = el.dataset.id, onMap = el.classList.contains('mpin'); if (id !== PV.sel && !(await pvLeave())) return;
+        const id = el.dataset.id, onMap = el.classList.contains('mpin'); if (!(await pvLeave())) return;
         const it = pinItems().find(x => x.id === id); if (!it) return;
-        PV.sel = PV.sel === id && onMap ? '' : id; if (PV.sel) PV.floor = it.floor; App.paint(true);
-        const r = document.getElementById('pv-row-' + PV.sel); if (r && onMap) r.scrollIntoView({ block: 'nearest' });
-        const d = document.querySelector('#pv-map .pin--current') || document.getElementById('pv-x') || document.querySelector('#pv-detail a'); if (d && PV.sel) d.focus({ preventScroll: true });
+        if (PV.sel === id) { PV.sel = ''; App.paint(true); if (!onMap) focusRow(id); return; }
+        PV.sel = id; PV.keep = it.tbd ? id : ''; PV.floor = it.floor; App.paint(true); KIT.showRow(id);
+        const d = onMap && document.querySelector('#pv-map .pin--current'); if (d) d.focus({ preventScroll: true }); else focusRow(id);
       },
-      async 'pv-close'() { if (!(await pvLeave())) return; const id = PV.sel; PV.sel = ''; App.paint(true); const b = document.querySelector('#pv-row-' + id + ' button'); (b || document.getElementById('pv-q')).focus({ preventScroll: true }); },
+      async 'pv-close'() { if (!(await pvLeave())) return; PV.sel = ''; App.paint(true); document.getElementById('pv-q').focus({ preventScroll: true }); },
       /* 打字時只更新圓點、文字與按鈕，不重畫欄位：按 Tab 或直接按「套用位置」才不會落空 */
       'pv-xy'() {
         const x = document.getElementById('pv-x').value, y = document.getElementById('pv-y').value; if (x === '' || y === '' || !isFinite(+x) || !isFinite(+y)) return;
