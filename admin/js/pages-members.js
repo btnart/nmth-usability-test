@@ -144,8 +144,8 @@
       const all = st().feedback, unread = all.filter(f => !f.read).length, nq = (l, n) => l + '（' + n + '）', base = all.filter(f => FB.read === 'all' || (FB.read === 'unread' ? !f.read : f.read));
       return '<div class="page">' + listHead('會員與回饋', '意見回饋', (Store.can('edit') ? btn('回饋類型選項', { variant: 'ghost', icon: 'sliders', act: 'fb-types' }) : '') + btn('匯出 CSV', { variant: 'primary', icon: 'download', act: 'fb-csv' })) + roNote() +
         '<div class="toolbar">' + UI.seg('fb-r', [['unread', nq('未讀', unread)], ['read', nq('已讀', all.length - unread)], ['all', nq('全部', all.length)]], FB.read, { label: '已讀狀態', act: 'fb-read-f' }) +
-        '<div class="row" role="group" aria-label="依類型篩選">' + st().feedbackTypes.map(t => chip(t, FB.type === t, { act: 'fb-type', data: { t }, n: base.filter(f => f.type === t).length })).join('') + '</div>' +
-        '<span class="toolbar__grow"></span>' + UI.search({ id: 'fb-q', label: '搜尋回饋', value: FB.q, placeholder: '搜尋內容或 Email', act: 'fb-q' }) + '</div>' +
+        '<span class="toolbar__grow"></span>' + UI.search({ id: 'fb-q', label: '搜尋回饋', value: FB.q, placeholder: '搜尋內容或 Email', act: 'fb-q' }) +
+        '<div class="row toolbar__line" role="group" aria-label="依類型篩選">' + st().feedbackTypes.map(t => chip(t, FB.type === t, { act: 'fb-type', data: { t }, n: base.filter(f => f.type === t).length })).join('') + '</div></div>' +
         '<div class="card"><div class="tablewrap"><table class="table"><caption class="sr-only">意見回饋</caption><thead><tr><th scope="col"><span class="sr-only">展開</span></th><th scope="col" class="table__grow">內容</th><th scope="col">類型</th><th scope="col">送出時間</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody id="fb-body">' + fbRows() + '</tbody></table></div>' +
         '<div class="card__foot">回饋不會公開顯示。匯出的是目前篩選出來的 ' + fbList().length + ' 筆。</div></div></div>';
     },

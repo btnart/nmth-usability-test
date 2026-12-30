@@ -255,6 +255,7 @@ h1:focus-visible,main:focus-visible,[tabindex="-1"]:focus-visible{outline:none}
 /* ---------- 6. 表格與列 ---------- */
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .toolbar__grow{flex:1}
+.toolbar__line{flex:0 0 100%}   /* 自成一排的篩選 */
 /* 工具列裡帶標籤的下拉選單：標籤放左邊，和同一排的勾選、按鈕對齊 */
 .toolfield{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
 .toolfield>label{flex:0 0 auto;font-size:var(--fz-2);font-weight:var(--fw-medium);color:var(--text-2)}
