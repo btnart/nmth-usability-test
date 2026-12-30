@@ -106,6 +106,7 @@
     tidyPlaces(st);
     /* 手語影片、主題路線的排列順序：整份清單一份草稿、一份線上版本 */
     ['signs', 'routes'].forEach(c => { st.docs[c] = { status: 'published', liveV: 1, versions: ver({ ids: st[c].slice().sort((a, b) => a.order - b.order).map(x => x.id) }) }; });
+    tidyAi(st);
     return st;
   }
   /* 頁面層級的內容（整頁一份草稿、一份線上版本） */
@@ -179,9 +180,11 @@
   }
   function load() {
     purgeOld();
-    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); tidyZones(state); tidyPlaces(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); tidyZones(state); tidyPlaces(state); tidyAi(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
     state = build(); persist();
   }
+  /* AI：home＝首頁可以問場館問題；aiDocs＝只給 AI 查的補充資料（上傳後切成段落建索引，提問時先找相關段落再回答） */
+  function tidyAi(st) { if (st.conf.ai.home === undefined) st.conf.ai.home = true; if (!st.conf.aiDocs) st.conf.aiDocs = []; }
   /* 展覽圖片：主圖（hero）必填、每個位置都能用；橫式圖（card）選填，沒有就用主圖。
      示範資料的兩張圖原本是同一張，橫式圖留空；尺寸記下來，欄位才能提醒比例 */
   const SEED_SIZE = { 'ex-perm-hero.jpg': [1000, 333], 'mazu.jpg': [960, 520], 'bd-7.jpg': [960, 520] };
@@ -781,6 +784,23 @@
   const newKey = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; let s = 'nmth_live_'; const r = new Uint32Array(20); crypto.getRandomValues(r); r.forEach(x => { s += c[x % c.length]; }); return s; };
   function regenKey(id) { const k = state.conf.apiKeys.find(x => x.id === id), b = maskKey(k.key); k.key = newKey(); k.created = now(); k.last = ''; log('重新產生 API 金鑰', '外部介接與 API 金鑰', id, k.name, [{ label: '金鑰', before: b, after: maskKey(k.key) }]); commit(); return k.key; }
   function addKey(name, scope) { const k = { id: 'k' + (state.seq++), name, scope, key: newKey(), created: now(), last: '' }; state.conf.apiKeys.push(k); log('新增 API 金鑰', '外部介接與 API 金鑰', k.id, name, [{ label: '用途', before: '', after: scope }]); commit(); return k; }
+  const AI_L = 'AI 知識庫設定', scopeName = v => (v === 'all' ? '全館' : (exhibit(v) || { feed: { name: '' } }).feed.name);
+  const aiDoc = id => state.conf.aiDocs.find(x => x.id === id);
+  function addAiDoc(name, scope, file) {
+    const d = { id: 'd' + (state.seq++), name, scope, file, on: true, status: 'busy', at: now(), by: me().name }; state.conf.aiDocs.unshift(d);
+    log('上傳 AI 補充資料', AI_L, d.id, name, [{ label: '檔案', before: '', after: file.name }, { label: '用在哪裡', before: '', after: scopeName(scope) }]); commit(); return d;
+  }
+  function editAiDoc(id, v) {
+    const d = aiDoc(id), ch = [];
+    if (v.name !== undefined && v.name !== d.name) ch.push({ label: '名稱', before: d.name, after: v.name });
+    if (v.scope !== undefined && v.scope !== d.scope) ch.push({ label: '用在哪裡', before: scopeName(d.scope), after: scopeName(v.scope) });
+    if (v.file) ch.push({ label: '檔案', before: d.file.name, after: v.file.name });
+    if (v.on !== undefined && v.on !== d.on) ch.push({ label: '給 AI 使用', before: d.on ? '開啟' : '關閉', after: v.on ? '開啟' : '關閉' });
+    if (!ch.length) return false;
+    Object.assign(d, v); if (v.file) d.status = 'busy'; d.at = now(); d.by = me().name; log('修改 AI 補充資料', AI_L, id, d.name, ch); commit(); return true;
+  }
+  function aiDocReady(id) { const d = aiDoc(id); if (d) { d.status = 'ok'; commit(); } }
+  function deleteAiDoc(id) { const d = aiDoc(id); state.conf.aiDocs = state.conf.aiDocs.filter(x => x.id !== id); log('刪除 AI 補充資料', AI_L, id, d.name, [{ label: '檔案', before: d.file.name, after: '已刪除' }]); commit(); }
   function deleteKey(id) { const k = state.conf.apiKeys.find(x => x.id === id); state.conf.apiKeys = state.conf.apiKeys.filter(x => x.id !== id); log('刪除 API 金鑰', '外部介接與 API 金鑰', id, k.name, [{ label: '金鑰', before: maskKey(k.key), after: '已刪除' }]); commit(); }
 
   /* ---------- 批次匯入：plan＝[{id|null, snap}]，一律寫成草稿 ---------- */
@@ -835,7 +855,7 @@
     stop, routesOfStop, saveStop, FRONT_URL, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
     A, login, logout, setNet, lockLeft, ipNow, pwProblem, addUser, updateUser, setUserActive, resetPw, unlockUser, setSecurity, exNames,
-    setRead, setFeedbackTypes, setMemberActive, setLoginMethods, setConf, maskKey, regenKey, addKey, deleteKey, importGuides, statDay, usageDay,
+    setRead, setFeedbackTypes, setMemberActive, setLoginMethods, setConf, maskKey, regenKey, addKey, deleteKey, scopeName, aiDoc, addAiDoc, editAiDoc, aiDocReady, deleteAiDoc, importGuides, statDay, usageDay,
     applyStops, newStopId,
   };
 })();
