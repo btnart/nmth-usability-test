@@ -272,7 +272,7 @@
     title: () => (X ? Store.exhibit(X.id).feed.name : '找不到展覽'),
     enter(ctx) { xInit(ctx.params[0]); KIT.onDrag('x-guides', xDrop); },
     dirty: xDirty, leave: cb => leaveDialog(() => xSave('draft'), () => orphanNote(Store.orphansAfter(X.id, X.d.units, Store.unitsOf(X.id), X.d.unitOf, Store.draftUnitOf(X.id))))(cb),
-    preview: () => (X ? { go: 'ex:' + X.id, label: Store.exhibit(X.id).feed.name } : {}),
+    preview: () => (X ? { go: 'ex:' + X.id, label: Store.exhibit(X.id).feed.name, recs: [[Store.exhibit(X.id), X.id]], note: m => ((Store.viewSnap(Store.exhibit(X.id), X.id, m).extras || []).length ? '補充資料在前臺還沒有對應的版面，預覽看不到。' : '') } : {}),
     reveal(id) { if (/^x-(alt|hero|card)$/.test(id) && X.tab !== 'basic') { X.tab = 'basic'; App.paint(true); } },
     render() {
       if (!X) return '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這檔展覽', action: '<a class="btn" href="#/exhibits">回到展覽列表</a>' }) + '</div></div>';
@@ -581,7 +581,7 @@
     title: () => (G ? gTitle() : '找不到導覽內容'),
     enter(ctx) { gInit(ctx); },
     dirty: gDirty, leave: cb => leaveDialog(() => gSave('draft'))(cb),
-    preview() { if (!G) return {}; const rec = gRec(), live = rec && Store.liveSnap(rec); return { go: live && live.no ? 'pt:' + live.no : 'ex:' + G.ex, label: gTitle(), lang: G.lang }; },
+    preview() { if (!G) return {}; const rec = gRec(); return { go: 'guide:' + G.id, label: gTitle(), lang: G.lang, unsaved: !rec, recs: rec ? [[rec, G.ex], [Store.exhibit(G.ex), G.ex]] : [] }; },
     /* 要跳到的欄位藏在別的語言分頁、或收合的逐字稿裡：先切過去或展開。語音導覽的 f-text-* 在音檔卡 */
     reveal(id, lang) {
       const m = /^f-(name|text|track)-(\w+)$/.exec(id || ''), k = m ? m[2] : lang; if (!m && !lang) return;

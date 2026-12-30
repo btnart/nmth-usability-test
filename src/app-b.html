@@ -6,6 +6,8 @@
 <script>/* 發布版：網址只能帶 #標記，#nmth＝標規版；#nmth&go=pt:412 這類參數照 ?query 讀 */
 var __QS=location.search||('?'+location.hash.slice(1).replace(/^nmth(&|$)/,'mode=nmth$1'));
 window.addEventListener('hashchange',()=>location.reload());</script>
+<script>/* 後臺「前臺預覽」專用：網址帶 ?pv=live 或 ?pv=draft 才載入後臺資料（admin/js/front-preview.js）。直接打開前臺沒有這個參數，不會載入任何東西 */
+if(/[?&]pv=(live|draft)(&|$)/.test(location.search)) ['front-preview','data','store'].forEach(function(f){ document.write('<script src="../admin/js/'+f+'.js?v='+((location.search.match(/[?&]v=([\w-]+)/)||[])[1]||'')+'"><\/script>'); });</script>
 
 
 
@@ -840,7 +842,7 @@ video.sgv{pointer-events:none} video.sgv::-webkit-media-controls,video.sgv::-web
 /* =====================================================================
    資料（內容照設計稿；路線站名中設計稿沒寫到的為示意）
    ===================================================================== */
-const A = p => 'assets-b/'+p;
+const A = p => /^(blob|data):/.test(p)?p:'assets-b/'+p;   /* blob／data：後臺預覽時剛上傳的檔案 */
 const NMTH = new URLSearchParams(__QS).get('mode')==='nmth';
 const ITEMS = {
   /* 2026-11-16：常設展展品＝館方語音導覽文稿當「展品介紹」文字（不是語音導覽），個人版編號，中英文；導覽只有手語影片；手語影片依主題對應館方 YouTube「常設展手語導覽」1–30 */
@@ -875,6 +877,7 @@ const EXHIBITIONS = {
   asia:{n:'邊界之外‧島嶼之中：當代臺灣非公民的故事特展', card:'bd-7.jpg', hero:'bd-7.jpg', date:'2026.09.15 – 2027.04.11', get meta(){ const l=IT_READY?guideIds('asia'):this.items; return [l.length+' 個導覽點・約 '+Math.round(l.reduce((n,id)=>n+(ITEMS[id]||{d:0}).d,0)/60)+' 分鐘','4F 第三特展室']; }, type:'特展', fl:'4F', items:['bd0','bd1','bd2','bd3','bd4','bd5'], threeD:'bd-7.jpg',   /* 2026-11-18：非公民特展導覽＝五個單元＋結語，共 6 則文字導覽 */
     intro:'「非公民」是指有人沒有任何國家承認其國籍；也有人雖擁有國籍，卻因政治、戰亂與制度等因素，無法獲得原國家的保護。本特展透過主展場與走廊延伸展區，串聯這段歷史，並述說來到臺灣的不同群體的故事。'},
 };
+const HOME_EX=['perm','zj','asia'], HOME_RT=['must','listen','touch'];   /* 首頁、排今天的順序用的展覽與路線清單；後臺預覽時照後臺的上架狀態換掉 */
 const LIST_META = {};   /* 展覽列表頁的特展卡 meta 跟首頁不同（照設計稿） */
 /* 主題路線站點：名稱、文字、位置取自臺史博官網「常設展 → 主題路線」；tonly＝沒有音檔、只有文字導覽（哪幾站是示意） */
 Object.assign(ITEMS,{
@@ -1361,7 +1364,7 @@ function scrHome(){
     <div style="display:flex;gap:8px;align-items:center;justify-content:center;padding:18px 24px 26px">
       ${img('dot-gold.svg',8,8)}<span style="font-weight:500;font-size:13px;color:var(--ink)">${L('本日開館 09:00 – 17:00')}</span>
       <span style="font-size:12px;color:var(--text2)">${L('週一休館')}</span></div>
-    ${nowMin()>=16*60+30?`<button class="prebtn" onclick="go('leave')" aria-label="離館指南：出口在 6 號門，叫車與公車資訊">   <!-- 2026-11-11 留言：距閉館 30 分鐘起（16:30 後），這個位置改成離館指南；示意可在網址加 #now=16:40 -->
+    ${nowMin()>=leaveFrom()?`<button class="prebtn" onclick="go('leave')" aria-label="離館指南：出口在 6 號門，叫車與公車資訊">   <!-- 2026-11-11 留言：距閉館 30 分鐘起（16:30 後），這個位置改成離館指南；示意可在網址加 #now=16:40 -->
       <span class="pi">${MI('M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',22,'#fff')}</span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left"><span style="display:flex;align-items:center;gap:8px"><b>離館指南</b><span style="background:var(--gold);color:var(--ink);font-weight:700;font-size:11px;padding:2px 8px;border-radius:9px">${nowMin()>=17*60?'今日已閉館':'即將閉館'}</span></span>
         <small>出口在 6 號門・叫車與公車資訊</small></span>
@@ -1375,10 +1378,10 @@ function scrHome(){
     <div class="divider"></div>
     <div id="secEv">${eventsSection()}</div>   <!-- 第 1 輪測試修正：英文版首頁也有本日活動 -->
     <div class="secthead" id="secEx"><div class="r"><b>${L('現正展出')}</b><em>exhibitions</em></div></div>   <!-- 第 1 輪測試修正：說明只留「常設展與特展」，拿掉掃描聆聽的描述 -->
-    <div class="cardrow">${['perm','zj','asia'].map(k=>exCard(k,false,null,{line:'main'})).join('')}</div>   <!-- 2026-11-17 留言：現正展出的卡片過濾手語，手語由下方無障礙專區呈現 -->
+    <div class="cardrow">${HOME_EX.map(k=>exCard(k,false,null,{line:'main'})).join('')}</div>   <!-- 2026-11-17 留言：現正展出的卡片過濾手語，手語由下方無障礙專區呈現 -->
     <div class="divider"></div>
     <div class="secthead" id="secRt"><div class="r"><b>${L('主題路線')}</b><em>themed routes</em></div></div>   <!-- 第 1 輪測試修正：主題路線說明改短 -->
-    <div class="cardrow">${exCard('must',true)}${exCard('listen',true)}${exCard('touch',true)}</div>
+    <div class="cardrow">${HOME_RT.map(k=>exCard(k,true)).join('')}</div>
     ${a11ySection()}   <!-- 2026-11-17 留言：無障礙專區放在主題路線之下 -->
     <div class="divider"></div>
     <div id="secMap" style="display:flex;flex-direction:column;align-items:center;gap:18px;padding-bottom:34px">
@@ -2598,7 +2601,7 @@ const ZJ_PLAN='<rect x="1044" y="594" width="256" height="52" fill="#FC9F84"/>' 
 const ROOMS4={zj:{name:'第一特展室', area:'887,507 1457,507 1457,738 887,738', label:[1250,507], elevTip:'出電梯往右 → 第一特展室', fit:{s:0.5482, x:-392, y:28.9}}, asia:{name:'第三特展室', area:'80,307 283,307 283,497 80,497', label:[182,307], elevTip:'出電梯往左 → 第三特展室（走廊另有延伸展區）', fit:{s:0.8274, x:-1.4, y:76.7}}};
 /* 2026-11-12 樓層展覽分頁：全館／全區地圖（樓層檢視）先顯示整層點位；下方面板頂部分頁選展覽＝篩出該展點位。只有一檔展覽的樓層不顯示分頁 */
 const fvOn=()=>(S.mapAll||S.mapFloors)&&!S.exOnly&&!S.mapRoute&&!S.mapOnly;
-const floorExs=f=>f==='4F'?Object.keys(ROOMS4):f==='2F'?['perm']:[];
+const floorExs=f=>f==='4F'?Object.keys(ROOMS4):f==='2F'?HOME_EX.filter(k=>k==='perm'):[];
 const fv4All=()=>S.floor==='4F'&&fvOn()&&!S.fx&&!S.way;
 const FIT4ALL={s:.2443, x:-0.8, y:196.6};
 /* 2026-11-19 留言：全館地圖的 2F／4F 面板跟全區一樣只放卡片——這層有哪些展覽，點了進展覽頁從那裡開始完整導覽；地圖上的點位照樣可以點來聽單件 */
@@ -3478,6 +3481,7 @@ function displaySheet(){
 /* ---------- 本日活動時刻表（旅程痛點：入館前不知道設施時刻） ----------
    場次為示意；?now=14:20 可示範現在時間、?day=sat 示範假日場次 */
 const _qs=new URLSearchParams(__QS);
+function leaveFrom(){ return 16*60+30; }   /* 離館指南開始出現的時間：閉館前 30 分鐘；後臺預覽時照後臺的設定換掉 */
 function nowMin(){ const q=_qs.get('now'); if(q&&/^\d{1,2}:\d{2}$/.test(q)){ const [h,m]=q.split(':').map(Number); return h*60+m; } const d=new Date(); return d.getHours()*60+d.getMinutes(); }
 function isHoliday(){ const q=_qs.get('day'); if(q) return q==='sat'||q==='sun'; const g=new Date().getDay(); return g===0||g===6; }
 const hm=t=>{ const [h,m]=t.split(':').map(Number); return h*60+m; };
@@ -3577,7 +3581,7 @@ function eventSheet(){ const e=todayEvents().find(x=>x.n===S.evSel); if(!e) retu
    原則：要現場報名、名額有限的先去（VR）→ 有場次的照最近一場依序排（場次不重疊，前一項結束才排下一項）→ 常設展、特展不用排隊，塞進場次之間的空檔或排在最後 */
 function dayPlan(){ const now=nowMin(), close=hm('17:00'); if(now>=close) return [];
   const evs=todayEvents(), rows=[]; let cur=now;
-  const exs=['perm','zj','asia'].map(k=>{ const e=EXHIBITIONS[k], m=(e.meta[0].match(/約 (\d+) 分鐘/)||[])[1]; return {k, n:e.n.split('：')[0], where:e.meta[1], type:e.type, dur:+m||30}; });
+  const exs=HOME_EX.map(k=>{ const e=EXHIBITIONS[k], m=(e.meta[0].match(/約 (\d+) 分鐘/)||[])[1]; return {k, n:e.n.split('：')[0], where:e.meta[1], type:e.type, dur:+m||30}; });
   const reg=evs.filter(e=>e.note&&/名額有限/.test(e.note)&&e.live);   /* 正在報名中的：現在就去 */
   reg.forEach(e=>{ rows.push({t:'現在', n:e.n, where:e.where, why:`${e.live.label||''}報名中，名額有限、額滿為止，先去報名，體驗時間依服務臺安排`}); cur=now+10; });
   const isReg=e=>e.note&&/名額有限/.test(e.note);
@@ -4082,6 +4086,7 @@ setInterval(()=>{ const p=S.player; if(!p||!p.playing||S._seeking) return;
   tickDOM(); }, 1000);
 /* 輪播自動換圖：只在播放分頁、沒開逐字稿與手語時 */
 setInterval(()=>{ const p=S.player; if(S.screen!=='player'||!p||S.sheet||(S.pTab||'play')!=='detail'||REDUCED||pImgs(it(p.id)).length<2) return; goSlide((S.ci||0)+1); }, 4000);
+if(window.__PV) __PV();   /* 後臺預覽：畫第一個畫面前換成後臺的資料；直接打開前臺沒有這個函式 */
 S.detect=detectLang();
 S.lang=S.detect;
 try{ S.signPref = localStorage.getItem('nmth.signPref')==='1'; S.gType=localStorage.getItem('nmth.gType')||null; }catch(e){ S.signPref=false; }

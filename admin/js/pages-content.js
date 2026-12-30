@@ -210,7 +210,7 @@
     title: () => (SV.d ? SV.title() : '找不到手語影片'),
     enter(ctx) { SV.init(ctx.params[0]); },
     dirty: SV.dirty, leave: SV.leave,
-    preview: () => (SV.d ? { go: 'ex:' + SV.d.ex, label: Store.exhibit(SV.d.ex).feed.name } : {}),
+    preview: () => { if (!SV.d) return {}; const rec = SV.id && st().signs.find(s => s.id === SV.id), ex = SV.d.ex; return { go: 'sv:' + SV.id, label: SV.title(), unsaved: !rec, recs: rec ? [[rec, Store.cur(rec).ex], [Store.exhibit(ex), ex]] : [], note: m => (Store.viewSnap(rec, Store.cur(rec).ex, m).src.kind === 'file' ? '' : 'imedia 和 YouTube 的影片在這裡只看得到封面，不能播放。') }; },
     render() {
       if (!SV.d) return '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這支手語影片', desc: '它可能已經被刪除。', action: '<a class="btn" href="#/signs">回到手語影片</a>' }) + '</div></div>';
       if (!Store.can('view', SV.d.ex)) { App.setDenied(true); return App.noAccess('這支手語影片'); }
@@ -379,7 +379,7 @@
     title: () => (RT.d ? RT.title() : '找不到主題路線'),
     enter(ctx) { RT.init(ctx.params[0]); },
     dirty: RT.dirty, leave: RT.leave,
-    preview: () => ({ go: 'home:route', label: '首頁・主題路線', lang: RT.lang }),
+    preview: () => { const rec = RT.id && st().routes.find(r => r.id === RT.id); return { go: 'route:' + RT.id, label: '主題路線', lang: RT.lang, unsaved: !rec, recs: rec ? [[rec, 'perm']] : [] }; },
     reveal(id, lang) { const want = lang || (/-(en|ja|ko)$/.exec(id || '') || [])[1] || (/^r-\w+-zh$/.test(id || '') ? 'zh' : ''); if (want && want !== RT.lang) { RT.lang = want; App.paint(true); } },
     render() {
       if (!RT.d) return '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這條路線', desc: '它可能已經被刪除。', action: '<a class="btn" href="#/routes">回到主題路線</a>' }) + '</div></div>';

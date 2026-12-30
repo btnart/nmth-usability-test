@@ -95,7 +95,7 @@
       if (I18.aiFail === l) { I18.aiFail = ''; KIT.clearAiFail(); }
       const cell = document.getElementById('us-' + s.id + '-' + l); if (cell) { const td = cell.closest('tr').children[3]; td.innerHTML = trTag(s, l); }
     }, page: {
-    preview: () => ({ label: '首頁', lang: I18.lang !== 'zh' ? I18.lang : undefined }),
+    preview: () => ({ label: '首頁', lang: I18.lang !== 'zh' ? I18.lang : undefined, fixed: '介面文字' }),
     reveal(id, lang) { I18.ui.tab = 'strings'; if (lang) I18.lang = lang; App.paint(true); },
     acts: {
       'i18-tab'(el) { I18.ui.tab = el.dataset.k; App.paint(true); const t = document.getElementById('tab-i18-tab-' + el.dataset.k); if (t) t.focus(); },
@@ -165,7 +165,7 @@
     return text + date + items;
   }
   docPage('privacy', PV, pvBody, { rail: true, page: {
-    preview: () => ({ label: '帳號', lang: PV.lang }),
+    preview: () => ({ label: '帳號', lang: PV.lang, fixed: '隱私權內容' }),
     reveal(id, lang) { const want = lang || (/-(en|ja|ko)$/.exec(id || '') || [])[1] || (/^pv-\w+-zh$/.test(id || '') ? 'zh' : ''); if (want && want !== PV.lang) { PV.lang = want; App.paint(true); } },
     onField(path, v) { PX.setPath(PV.d, path, v); ML.touch(PV.d, path, PV_FIELDS); PV.live(); },
     acts: {

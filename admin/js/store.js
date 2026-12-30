@@ -234,6 +234,15 @@
      下架過的取下架前最後一個線上版本；從沒上線過回傳 null */
   const lastLiveSnap = rec => { if (rec.liveV != null) return liveSnap(rec); const n = rec.lastLiveV; const v = n != null && rec.versions.find(x => x.n === n); return v ? v.snap : null; };
   const markOff = rec => { if (rec.liveV != null) rec.lastLiveV = rec.liveV; rec.liveV = null; rec.offAt = now(); };
+  /* ---------- 前臺預覽看哪一版 ----------
+     已上線＝觀眾看到的那一版；草稿＝最近存的那一版。沒有權限看的草稿，一律給已上線的版本：
+     內容編輯只看得到負責展覽的草稿，檢視者沒有草稿。下架後沒再存過的，兩邊都不顯示 */
+  const canDraft = ex => { const u = me(); return u.role === 'admin' || u.role === 'manager' || (u.role === 'editor' && !!ex && u.exhibits.includes(ex)); };
+  function viewSnap(rec, ex, mode) {
+    if (mode !== 'draft' || !canDraft(ex)) return liveSnap(rec);
+    const last = rec.versions[rec.versions.length - 1];
+    return rec.status === 'unpublished' && !(rec.offAt && last.at > rec.offAt) ? null : last.snap;
+  }
   function pushVersion(rec, snap, action) {
     const n = curV(rec) + 1;
     rec.versions.push({ n, at: now(), by: me().name, role: me().role, action, snap: clone(snap) });
@@ -723,7 +732,7 @@
     get state() { return state; },
     subscribe: f => listeners.push(f), reset, persist: commit,
     me, role, can, canGo, exhibitsVisible, adminContact,
-    cur, curV, liveSnap, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
+    cur, curV, liveSnap, viewSnap, canDraft, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, draftUnitOf, placeOf, guideImgs, altMiss, altField, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
     guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
