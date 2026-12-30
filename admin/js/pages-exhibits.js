@@ -117,6 +117,11 @@
     return jump + '<div class="card"><div class="tablewrap"><table class="table"><caption class="sr-only">展覽列表</caption><thead><tr>' + (editor ? '<th scope="col">順序</th>' : '') +
       '<th scope="col">展覽</th><th scope="col">位置</th><th scope="col">導覽內容</th><th scope="col">待處理</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
   }
+  /* 官網已公布、導覽系統還沒加入的展覽：不提示的話，要按了「新增展覽」才會知道。全部加入後就不顯示 */
+  function newOnSite() {
+    const list = st().candidates;
+    return list.length ? UI.notice({ title: '官網有 ' + list.length + ' 檔展覽還沒加入', text: list.map(x => x.name).join('、'), action: btn('加入', { sm: true, icon: 'plus', act: 'ex-add' }) }) : '';
+  }
   App.page('exhibits', {
     route: /^exhibits$/, nav: 'exhibits',
     preview: () => ({ label: '首頁' }),
@@ -125,6 +130,7 @@
       if (!all.length) return '<div class="page"><div class="pagehead"><div class="pagehead__main"><h1>展覽列表</h1></div></div><div class="card">' + UI.empty({ icon: 'layers', title: '還沒有指派給你的展覽', desc: '請洽系統管理員 ' + Store.adminContact() + ' 指定你負責的展覽。' }) + '</div></div>';
       return '<div class="page"><div class="pagehead"><div class="pagehead__main">' + UI.crumb([{ label: '展覽與導覽內容' }, { label: '展覽列表' }]) + '<h1>展覽列表</h1></div>' +
         '<div class="pagehead__actions">' + (admin ? btn('新增展覽', { variant: 'primary', icon: 'plus', act: 'ex-add' }) : '') + '</div></div>' +
+        (admin ? newOnSite() : '') +
         '<div class="toolbar">' + UI.search({ id: 'ex-q', label: '搜尋', value: L.q, placeholder: '搜尋展覽名稱，或輸入三位數編號', act: 'q' }) +
         '<div class="row" role="group" aria-label="依待處理項目篩選">' + issueChips(c, L.issue) + '</div><span class="toolbar__grow"></span>' +
         select({ id: 'ex-type', label: '類型', value: L.type, act: 'ftype', options: [['', '全部類型'], ['常設展', '常設展'], ['特展', '特展']] }) +
