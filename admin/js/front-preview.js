@@ -130,7 +130,7 @@
 
   /* ---------- 展覽、單元、導覽順序 ---------- */
   function buildExhibits() {
-    const St = window.Store, okEx = {}, shown = {}, list = St.state.exhibits.slice().sort((a, b) => a.order - b.order);
+    const St = window.Store, okEx = {}, shown = {}, list = St.state.exhibits.slice().sort((a, b) => a.order - b.order), [FR, FR0] = docOf('floors');
     list.forEach(e => {
       const s = St.viewSnap(e, e.id, MODE), o = base.ex[e.id] && e.versions[0].snap, draft = MODE === 'draft' && St.canDraft(e.id);
       if (!s && !base.ex[e.id]) return;
@@ -150,7 +150,9 @@
       St.guidesOf(e.id).map(g => [ord[g.id] != null ? ord[g.id] : g.order, g]).sort((a, b) => a[0] - b[0]).forEach(([, g]) => {
         const gs = s && St.viewSnap(g, e.id, MODE), seeded = !!base.items[g.id];
         if (!gs) { if (seeded) { patch(g.id, { no: '' }); setPin(g.id, null); } return; }
-        guideItem(g.id, gs, seeded && g.versions[0].snap);
+        /* 樓層、展區留空的換成展覽現在的展區；示範資料用原本的展區比對，沒換過就不動前臺 */
+        const v0 = seeded && g.versions[0].snap;
+        guideItem(g.id, Object.assign({}, gs, St.guidePlace(e.id, gs, s, FR.rooms)), v0 && Object.assign({}, v0, St.guidePlace(e.id, v0, e.versions[0].snap, FR0.rooms)));
         shown[g.id] = e.id;
         const u = units.find(q => q.id === (draft ? St.placeOf(g, moved) : gs.unit)), nm = u ? esc(u.name) : '', y = ITEMS[g.id];
         if (y.unit !== undefined || u) { if ((y.unit || '') !== nm) patch(g.id, { unit: nm }); }

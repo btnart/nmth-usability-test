@@ -534,14 +534,14 @@
   /* 在導覽結構拖到別的單元、展覽還沒更新：回傳要移過去的單元名稱 */
   function gMoved() { const r = gRec(); if (!r || (G.d.unit || '') !== (Store.cur(r).unit || '') || Store.placeOf(r) === (Store.cur(r).unit || '')) return ''; return Store.unitLabel(r); }
   function gCardBasic() {
-    const d = G.d, ro = gRO(), ex = Store.exhibit(G.ex), err = gErrors(), voice = d.kind === 'voice';
+    const d = G.d, ro = gRO(), err = gErrors(), home = Store.guidePlace(G.ex), voice = d.kind === 'voice';
     return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
       '<div class="fieldrow">' + field('導覽類型', seg('g-kind', [['voice', '語音導覽', 'audio'], ['text', '文字導覽', 'text']], d.kind, { label: '導覽類型', bind: 'kind', disabled: ro }), {}) +
       (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: gMoved() ? '展覽草稿已經把這一則移到「' + gMoved() + '」，展覽按「更新」後生效。在這裡改選別的單元，就以這裡為準。' : d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : '') + '</div>' +
       (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
         { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '') +
-      '<div class="fieldrow mt-4">' + field('樓層', select({ id: 'f-floor', value: d.floor, bind: 'floor', disabled: ro, options: [['1F', '1F'], ['2F', '2F'], ['4F', '4F']] }), { id: 'f-floor' }) +
-      field('展區', input({ id: 'f-zone', value: d.zone, bind: 'zone', disabled: ro }), { id: 'f-zone' }) + '</div></div></section>';
+      '<div class="fieldrow mt-4">' + field('樓層', select({ id: 'f-floor', value: d.floor, bind: 'floor', disabled: ro, options: [['', '跟著展覽（' + home.floor + '）'], ['1F', '1F'], ['2F', '2F'], ['4F', '4F']] }), { id: 'f-floor' }) +
+      field('展區', input({ id: 'f-zone', value: d.zone, bind: 'zone', disabled: ro, hint: 1 }), { id: 'f-zone', hint: '留空就跟著展覽，現在是「' + esc(home.zone) + '」。位置不同才填，例如「走廊延伸展區」。' }) + '</div></div></section>';
   }
   /* 圖片可以放多張，第一張是主圖；每一張都有自己的替代文字 */
   const gSetImgs = list => { const m = list[0] || { img: null, alt: '' }; G.d.img = m.img; G.d.alt = m.alt; G.d.more = list.slice(1); };
@@ -694,10 +694,10 @@
         UI.toast(langName(l) + ' ' + (stale ? '已標為更新完成' : '已標為已審核，前臺不再顯示「AI 翻譯」') + '，存檔後生效');
       },
       async 'pin-edit'() {
-        const cur = G.d.pin, p = await KIT.pinEdit({ id: G.id, ex: G.ex, title: gTitle(), ro: gRO(), floor: G.d.floor, value: cur, note: '套用後還要存檔' });
+        const cur = G.d.pin, p = await KIT.pinEdit({ id: G.id, ex: G.ex, title: gTitle(), ro: gRO(), floor: Store.guidePlace(G.ex, G.d).floor, value: cur, note: '套用後還要存檔' });
         if (p === undefined) return;
         G.d.pin = p; let note = '';
-        if (p && p.floor !== G.d.floor && /^[124]F$/.test(p.floor)) { G.d.floor = p.floor; note = '，樓層也改成 ' + p.floor; }
+        if (Store.pinFloor(G.ex, G.d, p)) { note = '，樓層也改成 ' + p.floor; }
         App.paint(true); gLive(); UI.toast((p ? '地圖位置已' + (cur ? '更新' : '設定') + note : '地圖位置已清除') + '，存檔後生效');
       },
       'save-draft'() { gSave('draft'); }, publish() { gSave('publish'); },

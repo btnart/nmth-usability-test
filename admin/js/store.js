@@ -98,6 +98,7 @@
     st.exhibits.forEach(e => { Object.assign(e.versions[0].snap, { room: roomOf(e.feed, st.docs.floors.versions[0].snap.rooms), plan: e.id === 'zj' ? { builtin: true, name: '第一特展室展櫃平面圖.svg' } : null }); });
     /* 導覽內容與手語影片的地圖位置放在各自的版本裡（跟著存草稿、更新）；state.pins 只剩共用的路線站點 */
     st.guides.concat(st.signs).forEach(r => { const p = st.pins[r.id] || null; r.versions.forEach(v => { v.snap.pin = p && clone(p); }); delete st.pins[r.id]; });
+    tidyPlaces(st);
     /* 手語影片、主題路線的排列順序：整份清單一份草稿、一份線上版本 */
     ['signs', 'routes'].forEach(c => { st.docs[c] = { status: 'published', liveV: 1, versions: ver({ ids: st[c].slice().sort((a, b) => a.order - b.order).map(x => x.id) }) }; });
     return st;
@@ -173,7 +174,7 @@
   }
   function load() {
     purgeOld();
-    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); tidyZones(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); tidyZones(state); tidyPlaces(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
     state = build(); persist();
   }
   /* 展覽圖片：主圖（hero）必填、每個位置都能用；橫式圖（card）選填，沒有就用主圖。
@@ -201,6 +202,20 @@
       const z = ZONES(); s.rooms.r4 = z.r4; s.rooms.p1 = Object.assign(z.p1, { entry: s.entry2F }); delete s.entry2F;
     });
     if (old) st.exhibits.forEach(e => { if (e.id === 'perm') e.versions.forEach(v => { if (!v.snap.room) v.snap.room = 'p1'; }); });
+  }
+  /* 導覽內容的樓層、展區原本各自記一份，展覽換展區後不會跟著換。跟展覽相同的改成留空（＝跟著展覽），另外填的位置留著；只整理一次 */
+  function tidyPlaces(st) {
+    if (st.placed) return; st.placed = true;
+    const vs = st.docs.floors.versions; vs.forEach(({ snap: s }) => Object.values(s.rooms).forEach(r => { r.name = zoneName(r.floor, r.name); }));
+    st.exhibits.forEach(e => {
+      const last = e.versions[e.versions.length - 1].snap.room, homes = [[e.feed.floor, feedRoom(e.feed)]];
+      vs.forEach(({ snap: s }) => e.versions.forEach(v => { const r = s.rooms[v.snap.room]; if (r) homes.push([r.floor, r.name]); }));
+      const now = (vs[vs.length - 1].snap.rooms[last] || e.feed).floor;
+      st.guides.filter(g => g.ex === e.id).forEach(g => g.versions.forEach(({ snap: s }) => {
+        s.zone = (s.zone || '').trim();
+        if (homes.some(h => h[0] === s.floor && zoneName(s.floor, s.zone) === h[1])) s.floor = s.zone = ''; else if (s.floor === now) s.floor = '';
+      }));
+    });
   }
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
@@ -380,10 +395,16 @@
   const guide = id => state.guides.find(g => g.id === id);
   const guidesOf = ex => state.guides.filter(g => g.ex === ex).sort((a, b) => a.order - b.order);
   const guideName = rec => cur(rec).name.zh || '未命名的導覽內容';
+  /* 導覽內容在哪裡：樓層、展區留空就跟著展覽選的展區，展覽還沒選就用官網寫的展室。
+     s＝導覽的一個版本，exSnap、rooms＝要看的展覽版本與展區（不給就是展覽最新草稿與線上的展區） */
+  function guidePlace(ex, s, exSnap, rooms) {
+    const e = exhibit(ex), rm = (rooms || zones())[(exSnap || cur(e)).room], home = rm ? { floor: rm.floor, zone: rm.name } : { floor: e.feed.floor, zone: feedRoom(e.feed) };
+    const floor = (s && s.floor) || home.floor;
+    return { floor, zone: (s && s.zone.trim()) || (floor === home.floor ? home.zone : '') };
+  }
   function blankGuide(ex, unit) {
-    const e = exhibit(ex), rm = zones()[cur(e).room];
     return { name: { zh: '', en: '', ja: '', ko: '' }, text: { zh: '', en: '', ja: '', ko: '' }, tr: {}, unit: unit || '', kind: 'voice', no: '',
-      floor: rm ? rm.floor : e.feed.floor, zone: rm ? rm.name : e.feed.room.replace(/（.*$/, ''), img: null, alt: '', more: [], audio: {}, trackText: {}, pin: null, maint: { on: false, note: '' } };
+      floor: '', zone: '', img: null, alt: '', more: [], audio: {}, trackText: {}, pin: null, maint: { on: false, note: '' } };
   }
   function findNo(no, exceptId) { return no ? state.guides.find(g => g.id !== exceptId && cur(g).no === no) || null : null; }
   function nextFreeNo(ex) {
@@ -475,10 +496,10 @@
     log(p ? '設定地圖位置' : '清除地圖位置', type, id, name, [{ label: '地圖位置', before: pinText(b), after: pinText(state.pins[id]) }]); commit();
   }
   /* 導覽內容、手語影片：把位置存成新的一版草稿。放到別的樓層時，導覽內容的樓層一起改（和編輯頁相同） */
-  const pinFloor = (snap, p) => { if (!p || !snap.floor || p.floor === snap.floor || !/^[124]F$/.test(p.floor)) return false; snap.floor = p.floor; return true; };
+  const pinFloor = (ex, snap, p) => { if (!p || p.floor === guidePlace(ex, snap).floor || !/^[124]F$/.test(p.floor)) return false; snap.floor = p.floor === guidePlace(ex).floor ? '' : p.floor; return true; };
   function savePin(id, p, signDiff) {
     const g = guide(id), snap = clone(cur(pinOwner(id))); snap.pin = cleanPin(p);
-    if (g) { pinFloor(snap, p); return saveGuide(id, g.ex, snap, 'draft'); }
+    if (g) { pinFloor(g.ex, snap, p); return saveGuide(id, g.ex, snap, 'draft'); }
     return saveItem('signs', id, snap, 'draft', signDiff);
   }
 
@@ -515,6 +536,12 @@
   const DOCS = { i18n: '介面語言與翻譯', privacy: '隱私權政策與個資聲明', home: '首頁管理', hours: '開放時間與休館日', pre: '參觀前先聽', events: '今日活動', faq: '常見問題', floors: '樓層底圖與展區', places: '設施點位', paths: '路徑', site: '園區與離館交通', signs: '手語影片順序', routes: '主題路線順序' };
   const doc = k => state.docs[k];
   const docLive = k => liveSnap(state.docs[k]) || cur(state.docs[k]);
+  const feedRoom = feed => (feed.room || '').replace(/（.*$/, '');
+  /* 展區名稱不含樓層：畫面上會自己加「1F」，填「1F 大廳」「１樓大廳」就去掉前面的樓層。只寫樓層的不動 */
+  function zoneName(floor, name) {
+    const n = (name || '').trim(), i = '124'.indexOf(floor[0]); if (i < 0) return n;
+    return n.replace(new RegExp('^(?:[' + '124'[i] + '１２４'[i] + ']\\s*(?:[FfＦｆ](?![A-Za-z])|樓)|' + '一二四'[i] + '樓)[\\s・:：\\-－—]*(?=.)'), '');
+  }
   /* 官網寫的展室對到哪一個展區（「第三特展室（走廊另有延伸展區）」→ r3）；對不到就空著，由館方選 */
   function roomOf(feed, rooms) { return Object.keys(rooms).find(k => rooms[k].floor === feed.floor && (feed.room || '').startsWith(rooms[k].name)) || ''; }
   /* 已經更新到線上的展區；展覽只能選這些 */
@@ -644,7 +671,7 @@
     add('導覽類型', a.kind === 'voice' ? '語音導覽' : '文字導覽', b.kind === 'voice' ? '語音導覽' : '文字導覽');
     add('三位數編號', a.no, b.no);
     add('所屬單元', un(a.unit), un(b.unit));
-    add('樓層', a.floor, b.floor); add('展區', a.zone, b.zone);
+    { const f = '跟著展覽'; add('樓層', a.floor || f, b.floor || f); add('展區', a.zone || f, b.zone || f); }
     add('圖片', fileLabel(a.img), fileLabel(b.img)); add('圖片替代文字', a.alt, b.alt);
     const am = a.more || [], bm = b.more || [];
     for (let i = 0; i < Math.max(am.length, bm.length); i++) { const x = am[i] || {}, y = bm[i] || {}, n = '（第 ' + (i + 2) + ' 張）'; add('圖片' + n, fileLabel(x.img), fileLabel(y.img)); add('圖片替代文字' + n, x.alt, y.alt); }
@@ -795,10 +822,10 @@
     cur, curV, liveSnap, viewSnap, canDraft, lastLiveSnap, statusOf, editorPending, clone, srcKey, fmtDur,
     addMedia, fileSrc, imgSrc,
     exhibit, unitName, unitsOf, unitLive, unitKey, unitLabel, draftUnitOf, placeOf, guideImgs, altMiss, altField, orphansAfter, liveInUnit, liveOrphansAfter, ORPHAN, addExhibit, saveExhibit, unpublishExhibit, restoreExhibit, syncExhibit, moveExhibit, addUnit, renameUnit, moveUnit, deleteUnit, diffExhibit,
-    guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
-    trState, pin, setPin, savePin, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
+    guide, guidesOf, guideName, guidePlace, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
+    trState, pin, setPin, savePin, pinFloor, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
     COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem,
-    planOf, planSvg, zones, zoneExs, roomUse, roomClash, DOCS, doc, docLive, saveDoc, restoreDoc,
+    planOf, planSvg, zones, zoneName, zoneExs, roomUse, roomClash, DOCS, doc, docLive, saveDoc, restoreDoc,
     stop, routesOfStop, saveStop, FRONT_URL, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
     A, login, logout, setNet, lockLeft, ipNow, pwProblem, addUser, updateUser, setUserActive, resetPw, unlockUser, setSecurity, exNames,
