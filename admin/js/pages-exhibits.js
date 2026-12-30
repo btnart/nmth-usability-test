@@ -174,7 +174,9 @@
   const xHasNone = () => Store.guidesOf(X.id).some(g => xKey(g) === '');
   const xLoose = () => Math.max(0, Math.min(X.d.units.length, X.d.loose || 0));
   const xHead = () => { const rec = Store.exhibit(X.id); return editHead({ crumbs: [{ label: '展覽列表', href: '#/exhibits' }, { label: rec.feed.name }], title: rec.feed.name, rec, dirty: xDirty(), canEdit: Store.can('edit', X.id), canGo: Store.canGo(rec, X.id), canOff: Store.can('publish', X.id) }); };
-  const xMissing = () => [!X.d.hero && { text: '主圖：上傳一張圖片', field: 'x-hero' }, !(X.d.heroAlt || '').trim() && { text: '主圖替代文字：描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼', field: 'x-alt' }].filter(Boolean);
+  const xMissing = () => [!X.d.hero && { text: '主圖：上傳一張圖片', field: 'x-hero' }, !(X.d.heroAlt || '').trim() && { text: '主圖替代文字：描述圖片內容，使用報讀軟體的觀眾才知道這張圖是什麼', field: 'x-alt' },
+    Store.roomClash(X.id, X.d.room) && { text: '展室：' + xRoomName() + '現在是「' + KIT.exShort(Store.roomClash(X.id, X.d.room)) + '」，先把它下架或換展室', field: 'x-room' }].filter(Boolean);
+  const xRooms = () => Store.docLive('floors').rooms, xRoomName = () => (xRooms()[X.d.room] || {}).name || '';
 
   function xStructure(rec) {
     const canE = Store.can('edit', rec.id), canS = canE && Store.can('structure', rec.id), canD = Store.can('delete', rec.id), canB = canE && Store.can('publish', rec.id);
@@ -232,6 +234,25 @@
       '<div>' + UI.fileRow({ icon: 'image', title: o.title, file: o.file, error: o.upErr || (o.error && !o.file ? o.error : ''), blank: '尚未上傳，JPG 或 PNG，5 MB 以內',
         actions: o.ro ? '' : UI.filePick(o.file ? '更換圖片' : '上傳圖片', { sm: true, accept: 'image/*', act: o.act, data: o.data, aria: (o.file ? '更換' : '上傳') + o.title }) + (o.more || '') + (o.file && o.removable ? btn('移除' + o.title, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: o.act + '-remove', data: o.data }) : '') }) + (o.below || '') + '</div></div>';
   }
+  /* 展室與平面圖（4F 特展）：展覽選在哪一間，展櫃平面圖跟著展覽，一起存草稿、上架或更新 */
+  function xRoom(rec) {
+    if (rec.feed.floor !== '4F') return '';
+    const d = X.d, ro = !Store.can('edit', rec.id), R = xRooms(), use = Store.roomUse('live'), r = R[d.room], pl = Store.planOf(d), clash = Store.roomClash(rec.id, d.room), other = k => use[k] && use[k].id !== rec.id;
+    return '<section class="card"><div class="card__head"><h2 class="card__title">展室與平面圖</h2><span class="card__meta">觀眾在 4F 地圖上看到的位置與展櫃</span></div><div class="card__body"><div class="split"><div class="stack stack--sm">' +
+      UI.mapView(st().maps['4F'], KIT.planPins(rec.id).map((p, i) => ({ id: 'p' + i, x: p.x, y: p.y, kind: 'guide', label: '導覽點位' })), { shapes: r ? [{ points: r.area }] : [], over: KIT.planOver('4F', { first: rec.id, over: { id: rec.id, snap: d } }), alt: r ? '框起來的是' + r.name : '' }) + '</div><div>' +
+      field('展室', select({ id: 'x-room', value: d.room || '', act: 'x-room', disabled: ro, options: [['', '還沒選展室']].concat(Object.keys(R).map(k => [k, R[k].name + (other(k) ? '（現在是「' + KIT.exShort(Store.exhibit(use[k].id)) + '」）' : '')])) }), { id: 'x-room', hint: r ? '' : '沒選展室照樣可以上架，只是前臺地圖上找不到這檔展覽。' }) +
+      (clash ? '<div class="mt-3">' + UI.notice({ kind: 'warn', text: r.name + '現在是「' + KIT.exShort(clash) + '」。可以先準備草稿，上架前先把它下架或換展室。' }) + '</div>' : '') +
+      '<div class="mt-4">' + UI.fileRow({ icon: 'file', title: '展櫃平面圖', file: pl, error: X.upErr.plan, blank: r ? '還沒有平面圖。支援 PNG、JPG、SVG' : '先選展室，再放平面圖',
+        actions: (pl && !pl.builtin ? btn(ro ? '查看位置' : '調整位置', { sm: true, icon: 'pin', act: 'x-plan-align' }) : '') + (ro || !r ? '' : UI.filePick(pl ? '更換' : '上傳', { sm: true, accept: '.png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml', act: 'x-plan', aria: (pl ? '更換' : '上傳') + '展櫃平面圖' }) + (pl ? btn('移除展櫃平面圖', { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'x-plan-remove' }) : '')) }) + '</div></div></div></div></section>';
+  }
+  async function xPlanAlign() {
+    const d = X.d, p = Store.planOf(d), r = xRooms()[d.room]; if (!p || p.builtin) return;
+    const src = Store.fileSrc(p); if (!src) { UI.toast('找不到圖檔，請重新上傳', { kind: 'error' }); return; }
+    const pins = KIT.planPins(X.id), n = pins.length;
+    const v = await UI.planAligner({ title: '對齊平面圖：' + r.name, map: st().maps['4F'], area: r.area, src, img: p, value: p.at, home: KIT.planHome(r.area, p), others: pins, readonly: !Store.can('edit', X.id), note: '對齊時圖會半透明，前臺顯示原本的顏色。' + (n ? '灰色小點是這檔展覽的導覽點位，不會跟著圖移動。' : '') });
+    if (!v || !X || X.d !== d || JSON.stringify(v) === JSON.stringify(p.at)) return;
+    d.plan = Object.assign({}, p, { at: v }); App.paint(true); if (n) UI.toast('平面圖位置改好了。導覽點位沒有跟著移動，存檔後到「導覽點位」確認');
+  }
   function xBasic(rec) {
     const f = rec.feed, d = X.d, ro = !Store.can('edit', rec.id), miss = X.showErr ? xMissing() : [];
     return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
@@ -239,7 +260,7 @@
       '<section class="card"><div class="card__head"><h2 class="card__title">圖片</h2></div><div class="card__body">' +
       imgField({ id: 'x-hero', title: '主圖', file: d.hero, alt: d.heroAlt, act: 'x-hero', ro, upErr: X.upErr.hero, error: miss.some(m => m.field === 'x-hero') ? '上架前要上傳主圖' : '',
         below: '<div class="mt-4">' + field('主圖替代文字', input({ id: 'x-alt', value: d.heroAlt, bind: 'heroAlt', disabled: ro, error: X.showErr && !d.heroAlt.trim(), hint: 1 }), { id: 'x-alt', req: '上架必填', error: X.showErr && !d.heroAlt.trim() ? '描述圖片內容' : '', hint: '描述圖片裡有什麼，使用報讀軟體的觀眾會聽到這段文字。' }) + '</div>' }) +
-      '<div class="mt-5">' + imgField({ id: 'x-card', title: '卡片圖', file: d.card, act: 'x-card', ro, upErr: X.upErr.card, below: '<p class="field__hint">用在首頁「現正展出」和展覽列表的卡片。</p>' }) + '</div></div></section>';
+      '<div class="mt-5">' + imgField({ id: 'x-card', title: '卡片圖', file: d.card, act: 'x-card', ro, upErr: X.upErr.card, below: '<p class="field__hint">用在首頁「現正展出」和展覽列表的卡片。</p>' }) + '</div></div></section>' + xRoom(rec);
   }
   function xExtras(rec) {
     const ro = !Store.can('edit', rec.id), list = X.d.extras;
@@ -273,7 +294,7 @@
     enter(ctx) { xInit(ctx.params[0]); KIT.onDrag('x-guides', xDrop); },
     dirty: xDirty, leave: cb => leaveDialog(() => xSave('draft'), () => orphanNote(Store.orphansAfter(X.id, X.d.units, Store.unitsOf(X.id), X.d.unitOf, Store.draftUnitOf(X.id))))(cb),
     preview: () => (X ? { go: 'ex:' + X.id, label: Store.exhibit(X.id).feed.name, recs: [[Store.exhibit(X.id), X.id]], note: m => ((Store.viewSnap(Store.exhibit(X.id), X.id, m).extras || []).length ? '補充資料在前臺還沒有對應的版面，預覽看不到。' : '') } : {}),
-    reveal(id) { if (/^x-(alt|hero|card)$/.test(id) && X.tab !== 'basic') { X.tab = 'basic'; App.paint(true); } },
+    reveal(id) { if (/^x-(alt|hero|card|room)$/.test(id) && X.tab !== 'basic') { X.tab = 'basic'; App.paint(true); } },
     render() {
       if (!X) return '<div class="page page--narrow"><div class="card">' + UI.empty({ icon: 'search', title: '找不到這檔展覽', action: '<a class="btn" href="#/exhibits">回到展覽列表</a>' }) + '</div></div>';
       if (!Store.can('view', X.id)) { App.setDenied(true); return App.noAccess('這檔展覽'); }
@@ -288,6 +309,14 @@
     files: {
       'x-hero'(f) { UI.readImage(f).then(m => { X.d.hero = { mid: Store.addMedia(m), name: m.name, size: m.size }; X.upErr.hero = ''; App.paint(true); }).catch(e => { X.upErr.hero = e.message; App.paint(true); }); },
       'x-card'(f) { UI.readImage(f).then(m => { X.d.card = { mid: Store.addMedia(m), name: m.name, size: m.size }; X.upErr.card = ''; App.paint(true); }).catch(e => { X.upErr.card = e.message; App.paint(true); }); },
+      'x-plan'(f) {
+        const d = X.d;
+        UI.readPlan(f).then(m => {
+          if (!X || X.d !== d || !xRooms()[d.room]) return;   /* 讀檔時離開了這一頁 */
+          d.plan = { mid: Store.addMedia(m), name: m.name, size: m.size, w: m.w, h: m.h, at: KIT.planHome(xRooms()[d.room].area, m) }; X.upErr.plan = '';
+          App.paint(true); xPlanAlign();
+        }).catch(e => { if (X) { X.upErr.plan = e.message; App.paint(true); } });
+      },
       'x-import'(f) { BATCH.importFile(f, X.id, X.d.units); },
       'x-pdf'(f) {
         if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) X.upErr.pdf = '這個檔案不是 PDF，請換一個檔案。'; else if (f.size > 20 * 1048576) X.upErr.pdf = 'PDF 超過 20 MB，請壓縮後再上傳。';
@@ -309,6 +338,14 @@
       versions() { const rec = Store.exhibit(X.id); openVersions({ rec, diff: Store.diffExhibit, canEdit: Store.can('edit', X.id), canGo: Store.canGo(rec, X.id), dirty: xDirty,
         note: n => { const v = rec.versions.find(x => x.n === n); const mv = Store.guidesOf(X.id).filter(g => v.snap.place && v.snap.place[g.id] != null && v.snap.place[g.id] !== Store.placeOf(g, v.snap.unitOf || {})).length; return orphanNote(Store.orphansAfter(X.id, X.d.units, v.snap.units || rec.units, X.d.unitOf, v.snap.unitOf || {})) + (mv ? '<p>有 ' + mv + ' 則導覽在第 ' + n + ' 版之後換過單元，還原後會留在現在的單元，要移回去請在導覽結構拖曳。</p>' : ''); }, restore(n) { const nn = Store.restoreExhibit(X.id, n), tab = X.tab; xInit(X.id); X.tab = tab; App.paint(true); UI.toast('第 ' + n + ' 版的內容已存成第 ' + nn + ' 版草稿，' + PX.goLive(rec, Store.canGo(rec, X.id))); } }); },
       'feed-sync'() { if (X.sync) return; X.sync = 'busy'; App.paint(true); const id = X.id; setTimeout(() => { if (!X || X.id !== id) return; Store.syncExhibit(id); X.sync = ''; if (App.ctx.id === 'exhibit') App.paint(true); UI.toast('已同步，官網資料沒有變動'); }, 1200); },
+      'x-room'(el) {
+        const d = X.d, had = d.room; d.room = el.value; const r = xRooms()[d.room];
+        if (r && d.plan && d.plan.at) d.plan = Object.assign({}, d.plan, { at: KIT.planHome(r.area, d.plan) });   /* 換展室：圖放進新的展室，再由館方對齊 */
+        App.paint(true); const s = document.getElementById('x-room'); if (s) s.focus();
+        const n = KIT.planPins(X.id).length; if (r && had && n) UI.toast('這檔展覽有 ' + n + ' 個導覽點位還在原本的展室，存檔後到「導覽點位」移到' + r.name);
+      },
+      'x-plan-align'() { xPlanAlign(); },
+      'x-plan-remove'() { X.d.plan = null; App.paint(true); },
       'x-extra-remove'(el) { X.d.extras.splice(+el.dataset.i, 1); App.paint(true); },
       'x-video'() {
         UI.dialog({ title: '加入影片連結', body: field('影片名稱', input({ id: 'xv-name', value: '', attrs: { 'data-autofocus': true } }), { id: 'xv-name' }) + field('影片網址', input({ id: 'xv-url', value: '', placeholder: 'https://', hint: 1 }), { id: 'xv-url', hint: '貼上 YouTube 或 imedia 的影片網址。' }) + '<p class="field__error hide mt-2" id="xv-err">' + icon('alert-circle', 'ic--sm') + '<span>請填寫名稱，網址要以 https:// 開頭</span></p>',
@@ -592,7 +629,7 @@
       if (!Store.can('view', G.ex)) { App.setDenied(true); return App.noAccess('這檔展覽的導覽內容'); }
       if (!G.id && gRO()) { App.setDenied(true); return App.noAccess('新增導覽內容'); }
       return '<div class="page"><div class="pagehead pagehead--sticky" id="g-head">' + gHead() + '</div>' + readonlyNote(G.ex) + '<div id="g-summary">' + gSummary() + '</div>' +
-        '<div class="editgrid"><div>' + gCardBasic() + gCardImage() + gCardText() + gCardAudio() + gCardState() + KIT.pinCard({ p: G.d.pin, ro: gRO(), what: '這則導覽內容' }) + gCardSigns() +
+        '<div class="editgrid"><div>' + gCardBasic() + gCardImage() + gCardText() + gCardAudio() + gCardState() + KIT.pinCard({ ex: G.ex, p: G.d.pin, ro: gRO(), what: '這則導覽內容' }) + gCardSigns() +
         (G.id && Store.can('delete', G.ex) ? '<div class="row mt-5">' + btn('刪除這則導覽內容', { variant: 'danger', icon: 'trash', act: 'g-delete' }) + '</div>' : '') +
         '</div><aside class="editgrid__rail" id="g-rail">' + gRail() + '</aside></div></div>';
     },
@@ -644,7 +681,7 @@
         UI.toast(langName(l) + ' ' + (stale ? '已標為更新完成' : '已標為已審核，前臺不再顯示「AI 翻譯」') + '，存檔後生效');
       },
       async 'pin-edit'() {
-        const cur = G.d.pin, p = await KIT.pinEdit({ id: G.id, title: gTitle(), ro: gRO(), floor: G.d.floor, value: cur, note: '套用後還要存檔' });
+        const cur = G.d.pin, p = await KIT.pinEdit({ id: G.id, ex: G.ex, title: gTitle(), ro: gRO(), floor: G.d.floor, value: cur, note: '套用後還要存檔' });
         if (p === undefined) return;
         G.d.pin = p; let note = '';
         if (p && p.floor !== G.d.floor && /^[124]F$/.test(p.floor)) { G.d.floor = p.floor; note = '，樓層也改成 ' + p.floor; }
