@@ -30,7 +30,7 @@
     const own = o => Object.getOwnPropertyDescriptors(o);
     base = { items: Object.assign({}, ITEMS), ex: Object.fromEntries(Object.keys(EXHIBITIONS).map(k => [k, own(EXHIBITIONS[k])])), exKeys: Object.keys(EXHIBITIONS),
       rt: Object.fromEntries(Object.keys(ROUTES).map(k => [k, own(ROUTES[k])])), pins: JSON.parse(JSON.stringify(PINS)), units: PERM_UNITS.slice(), homeRt: HOME_RT.slice(),
-      themes: THEMES.slice(), rooms: [ROOMS4, EXLEAD, EX4_ENT, EX4_C, ENTRY4].map(o => Object.assign({}, o)), places4: PLACES['4F'].slice(), room4: S.room4, exLines: window.exLines, goSign: window.goSign, scrHome: window.scrHome, exVoice: window.exVoice, scrEx: window.scrEx, landing: SCREENS.landing,
+      themes: THEMES.slice(), rooms: [ROOMS4, EXLEAD, EX4_ENT, EX4_C, ENTRY4].map(o => Object.assign({}, o)), places: Object.fromEntries(['1F', '2F', '4F'].map(f => [f, PLACES[f].slice()])), entry: Object.assign({}, ENTRY), scrMap: SCREENS.map, exFind: window.exFind, exFindSheet: window.exFindSheet, exFocus: window.exFocus, fxPickFocus: window.fxPickFocus, startNav: window.startNav, fxCards: window.fxCards, fxHead: window.fxHead, fxPickCard: window.fxPickCard, room4: S.room4, exLines: window.exLines, goSign: window.goSign, scrHome: window.scrHome, exVoice: window.exVoice, scrEx: window.scrEx, landing: SCREENS.landing,
       faq: FAQ_QA.slice(), evGo: Object.assign({}, EV_GO), goEv: window.evGo, evSheet: window.eventSheet, holiday: window.isHoliday, summer: window.isSummer, leave: window.leaveFrom, plan: window.planSvg };
   }
   function restore() {
@@ -41,7 +41,7 @@
     Object.keys(base.pins).forEach(f => { PINS[f] = Object.assign({}, base.pins[f]); });
     fill(PERM_UNITS, base.units); fill(HOME_RT, base.homeRt); fill(THEMES, base.themes);
     [ROOMS4, EXLEAD, EX4_ENT, EX4_C, ENTRY4].forEach((o, i) => { Object.getOwnPropertyNames(o).forEach(k => { delete o[k]; }); Object.assign(o, base.rooms[i]); });
-    fill(PLACES['4F'], base.places4);
+    Object.keys(base.places).forEach(f => fill(PLACES[f], base.places[f])); Object.keys(ENTRY).forEach(f => { delete ENTRY[f]; }); Object.assign(ENTRY, base.entry);
     fill(FAQ_QA, base.faq); Object.keys(EV_GO).forEach(k => { delete EV_GO[k]; }); Object.assign(EV_GO, base.evGo);
   }
   const patch = (id, o) => { const x = Object.defineProperties({}, Object.getOwnPropertyDescriptors(ITEMS[id])); delete x._lv; ITEMS[id] = Object.assign(x, o); return ITEMS[id]; };
@@ -216,35 +216,92 @@
     window.leaveFrom = s.leaveMin === o.leaveMin ? base.leave : () => hm('17:00') - s.leaveMin;
   }
 
-  /* ---------- 特展室與展櫃平面圖 ---------- */
-  /* 展覽選了哪一間展室，地圖上的範圍、展名標籤、入口、找展覽清單就跟著換。展覽與展室都沒改過的，維持前臺原本的設定 */
+  /* ---------- 展區與展櫃平面圖 ---------- */
+  /* 展覽選了哪個展區，地圖上的範圍、展名標籤、入口、找展覽清單就跟著換。展覽與展區都沒改過的，維持前臺原本的設定。
+     前臺目前只認得 4F 的特展室；1F、2F 的特展由 buildFloors 在預覽裡補上 */
   function buildRooms(okEx) {
     const St = window.Store, [s, o] = docOf('floors'), [k0, id0] = (_qs.get('go') || '').split(':'), g0 = k0 === 'guide' && St.guide(id0);
     const use = St.roomUse(MODE, g0 ? g0.ex : id0), at = {}, seedOf = { r1: 'zj', r3: 'asia' };
-    Object.keys(use).forEach(r => { if (okEx[use[r].id]) at[use[r].id] = r; });
+    const live = {}; Object.keys(use).forEach(r => { if (!okEx[use[r].id] || !s.rooms[r]) return; live[use[r].id] = r; if (s.rooms[r].floor === '4F') at[use[r].id] = r; });
     const now = Object.keys(at), all = [ROOMS4, EXLEAD, EX4_ENT, EX4_C, ENTRY4];
     ['zj', 'asia'].filter(k => !at[k]).forEach(k => { if (now.length) all.forEach(t => { delete t[k]; }); else hideKey(ROOMS4, k, true); });
     now.forEach(ex => {
       const id = at[ex], r = s.rooms[id], old = seedOf[id], sameRoom = same(r, o.rooms[id]);
       if (old === ex && sameRoom) return;
       const q = r.area.trim().split(/\s+/).map(a => a.split(',').map(Number)), X = q.map(a => a[0]), Y = q.map(a => a[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, z = Math.min(.83, 312 / (x1 - x0), 300 / (y1 - y0));
-      const keepFit = old && r.area === o.rooms[id].area, b = base.rooms, name = esc(r.name);
+      const keepFit = old && o.rooms[id] && r.area === o.rooms[id].area, b = base.rooms, name = esc(r.name);
       ROOMS4[ex] = { name, area: r.area, label: r.label.slice(), elevTip: esc(r.tip), fit: keepFit ? b[0][old].fit : { s: z, x: 187.5 - cx * z, y: 380 - cy * z } };
-      EXLEAD[ex] = { fl: '4F', dot: keepFit ? b[1][old].dot : [cx, y1 - 25], dir: keepFit ? b[1][old].dir : 'dn', room: name, ent: name + '入口' };
+      EXLEAD[ex] = { fl: '4F', dot: r.label.slice(), dir: r.label[1] > cy ? 'dn' : 'up', room: name, ent: name + '入口' };
       EX4_ENT[ex] = r.label.slice(); EX4_C[ex] = [cx, cy]; ENTRY4[ex] = r.entry.slice();
       const i = PLACES['4F'].findIndex(p => p[1] === (old ? o.rooms[id].name : r.name) + '入口'), door = ['door', name + '入口', r.entry[0], r.entry[1]];
       if (i < 0) PLACES['4F'].push(door); else if (!sameRoom) PLACES['4F'][i] = door;
+      if (r.exit) PLACES['4F'].push(['exit', name + '出口', r.exit[0], r.exit[1]]);
       const m = Object.getOwnPropertyDescriptor(EXHIBITIONS[ex], 'meta'), meta = () => (m.get ? m.get.call(EXHIBITIONS[ex]) : m.value);
       Object.defineProperty(EXHIBITIONS[ex], 'meta', { configurable: true, enumerable: true, get() { const l = meta().slice(); l[1] = '4F ' + name; return l; } });
     });
     if (!at[S.room4] && now.length) S.room4 = now[0]; else if (at[base.room4]) S.room4 = S.room4 || base.room4;
-    fill(EXF_LIST, EXF_LIST.filter(k => k === 'perm' || at[k]));
-    /* 平面圖：沒換過就用前臺原本畫的；只看單一展覽時，其他展室的圖跟原本一樣轉成灰色 */
+    buildFloors(s, o, use, live);
+    /* 平面圖：沒換過就用前臺原本畫的；只看單一展覽時，其他展區的圖跟原本一樣轉成灰色 */
     window.planSvg = exG => now.map(k => {
       const e = use[at[k]].snap, p = St.planOf(e); if (!p) return ''; if (p.builtin) return base.plan(exG);
       const g = St.planSvg(e); return g && exG && exG.k !== k ? '<g filter="url(#' + exG.id + 'g)" opacity=".85">' + g + '</g>' : g;
     }).join('');
   }
+
+  /* 1F、2F 的展區。前臺把 2F 整層當成常設展、1F 當成沒有展覽，這裡在畫好的地圖上補範圍、展名標籤與平面圖，不改前臺 */
+  let off = {};
+  function buildFloors(s, o, use, live) {
+    const St = window.Store; off = {};
+    const p1 = s.rooms.p1, p0 = o.rooms.p1, inHome = live.perm === 'p1';
+    if (inHome && !same(p1, p0)) {
+      EXLEAD.perm = { fl: '2F', dot: p1.label.slice(), dir: p1.label[1] > 540 ? 'dn' : 'up', room: esc(p1.name), ent: esc(p1.name) + '入口' }; ENTRY['2F'] = p1.entry.slice();
+      const set = (type, was, now) => { const i = PLACES['2F'].findIndex(p => p[0] === type && was && p[2] === was[0] && p[3] === was[1]); if (i >= 0 && now) { const p = PLACES['2F'][i].slice(); p[2] = now[0]; p[3] = now[1]; PLACES['2F'][i] = p; } else if (i >= 0) PLACES['2F'].splice(i, 1); else if (now) PLACES['2F'].push([type, esc(p1.name) + (type === 'exit' ? '出口' : '入口'), now[0], now[1]]); };
+      set('door', p0.entry, p1.entry); set('exit', p0.exit, p1.exit);
+    } else if (!inHome) delete EXLEAD.perm;
+    Object.keys(live).forEach(ex => {
+      const r = s.rooms[live[ex]]; if (r.floor === '4F' || (ex === 'perm' && inHome)) return;
+      const q = r.area.trim().split(/\s+/).map(a => a.split(',').map(Number)), Y = q.map(a => a[1]), name = esc(r.name);
+      off[ex] = { fl: r.floor, name, q, r };
+      EXLEAD[ex] = { fl: r.floor, dot: r.label.slice(), dir: r.label[1] > (Math.min(...Y) + Math.max(...Y)) / 2 ? 'dn' : 'up', room: name, ent: name + '入口' };
+      PLACES[r.floor].push(['door', name + '入口', r.entry[0], r.entry[1]]); if (r.exit) PLACES[r.floor].push(['exit', name + '出口', r.exit[0], r.exit[1]]);
+      const m = Object.getOwnPropertyDescriptor(EXHIBITIONS[ex], 'meta'), meta = () => (m.get ? m.get.call(EXHIBITIONS[ex]) : m.value);
+      Object.defineProperty(EXHIBITIONS[ex], 'meta', { configurable: true, enumerable: true, get() { const l = meta().slice(); l[1] = r.floor + ' ' + name; return l; } });
+    });
+    fill(EXF_LIST, EXF_LIST.filter(k => live[k]));
+    const on = Object.keys(off), here = () => on.filter(k => off[k].fl === S.floor), pt = (x, y) => { const v = mapView(); return 'left:' + (v.x + x * v.s) + 'px;top:' + (v.y + y * v.s) + 'px'; };
+    const planAt = f => Object.keys(live).filter(k => s.rooms[live[k]].floor === f).map(k => St.planSvg(use[live[k]].snap)).join('');
+    const wrap = (name, fn) => { window[name] = on.length ? fn : base[name]; };
+    /* 點位：前臺 2F 只畫常設展清單裡的，畫地圖時把這一層其他展覽的也算進去 */
+    const pinsToo = fn => { extra = S.floor === '2F' && !S.mapRoute && S.exOnly !== 'perm' && S.fxPick !== 'perm' ? here().flatMap(k => guideIds(k)) : []; const L = EXLEAD.perm, one = off[S.exOnly]; if (one) delete EXLEAD.perm; try { return fn(); } finally { extra = []; if (one && L) EXLEAD.perm = L; } };
+    window.scrMap = SCREENS.map = () => {
+      const f = S.floor; if (f !== '1F' && f !== '2F') return base.scrMap();
+      const ks = here(), plans = planAt(f); if (!ks.length && !plans) return base.scrMap();
+      let h = pinsToo(base.scrMap); const cur = S.exOnly || S.fxPick, one = off[cur] && off[cur].fl === f ? off[cur] : null;
+      const area = one && !S.way ? '<polygon points="' + one.r.area + '" fill="rgba(201,169,97,.28)" stroke="#C9A961" stroke-width="4" vector-effect="non-scaling-stroke"/>' : '';
+      h = h.replace(/(<div id="mlayer"[\s\S]*?<svg [^>]*>)([\s\S]*?)(<\/svg><\/div>)/, (m, a, b, c) => a + plans + b + area + c);
+      if (!(S.nav || S.arrived || S.tour || S.herePick || S.mapOnly || S.way)) h = h.replace('<div class="mpins">', m => m + ks.filter(k => !S.exOnly || S.exOnly === k).map(k => { const L = EXLEAD[k], sel = cur === k;
+        return '<div class="wroom ' + L.dir + ' exlead' + (sel ? ' on' : '') + '" data-mx="' + L.dot[0] + '" data-my="' + L.dot[1] + '" style="' + pt(L.dot[0], L.dot[1]) + '" ' + (S.exOnly ? 'aria-hidden="true"' : 'role="button" tabindex="0" aria-label="' + EXHIBITIONS[k].n + '，' + L.room + '" onclick="event.stopPropagation();fxPick(\'' + k + '\')"') + '><i class="wdot" aria-hidden="true"></i><i class="wlead" aria-hidden="true"></i><span class="wlab"><b>' + EXHIBITIONS[k].n.split('：')[0] + '</b><small>' + L.room + '</small></span></div>'; }).join(''));
+      /* 前臺認為 1F 沒有展覽，面板只有一句說明，換成跟其他樓層一樣的展覽面板 */
+      if (f === '1F' && ks.length && !S.exOnly && h.includes('這層沒有導覽展品')) { const t = document.createElement('template'); t.innerHTML = h; const z = t.content.querySelector('.zonesheet'); if (z) { z.classList.add('zsfv'); z.innerHTML = one ? window.fxPickCard(cur, f) : window.fxCards(f); h = t.innerHTML; } }
+      /* 1F 的出入口，前臺一律標成場館的門，展區的門改標展區名稱 */
+      if (f === '1F') ks.forEach(k => ['入口', '出口'].forEach(d => { const i = h.indexOf('aria-label="' + off[k].name + d + '" aria-pressed'); if (i > 0) h = h.slice(0, i) + h.slice(i).replace(/(<span class="mflab f1">)[^<]*/, '$1' + off[k].name + d); }));
+      /* 只看這檔展覽時，標題換成這檔展覽 */
+      if (one && S.exOnly) h = h.split(EXHIBITIONS.perm.n).join(EXHIBITIONS[cur].n);
+      return h;
+    };
+    const focus = (name, k) => { window[name] = w => { const z = off[k()]; if (!z || z.fl !== S.floor) return base[name](w);
+      const X = z.q.map(a => a[0]), Y = z.q.map(a => a[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), W = w.clientWidth, ah = Math.max(120, mapVisH(w) - 104), sc = Math.min(1.2, (W - 80) / (x1 - x0), ah * .6 / (y1 - y0));
+      S._fxAnim = false; Object.assign(mapView(), { s: sc, x: W / 2 - (x0 + x1) / 2 * sc, y: 104 + ah / 2 - (y0 + y1) / 2 * sc }); placePins(); }; };
+    if (on.length) { focus('exFocus', () => S.exOnly); focus('fxPickFocus', () => S.fxPick); } else { window.exFocus = base.exFocus; window.fxPickFocus = base.fxPickFocus; }
+    /* 找展覽、帶我去、面板上的展區名稱 */
+    wrap('exFind', k => { const z = off[k]; if (!z) return base.exFind(k); S.sheet = null; S.facFind = null; S.mapSel = null; if ((S.mapAll || S.mapFloors) && !S.exOnly && !S.mapRoute && !S.mapOnly) { if (S.floor !== z.fl) { S.floor = z.fl; S.fx = null; S.nav = null; S.navFl = null; if (S.mv) delete S.mv[z.fl]; } return fxPick(k); } openExMapIn(k, z.fl); S._fxFocus = true; });
+    wrap('exFindSheet', () => on.reduce((h, k) => h.replace(new RegExp('<li><button class="exfrow" onclick="exFind\\(\'' + k + '\'\\)"[\\s\\S]*?</li>'), m => m.split('4F 常設展廳').join(off[k].fl + ' ' + off[k].name).replace('<em>4F</em>常設展廳', '<em>' + off[k].fl + '</em>' + off[k].name)), base.exFindSheet()));
+    wrap('fxCards', f => { const t = document.createElement('template'); t.innerHTML = base.fxCards(f).replace('1F 1F', '1F'); const box = t.content.querySelector('.zrow');
+      on.filter(k => off[k].fl === f).forEach(k => { const e = EXHIBITIONS[k]; box.insertAdjacentHTML('beforeend', '<div class="zcard" role="button" tabindex="0" onclick="fxPick(\'' + k + '\')" onkeydown="if(event.key===\'Enter\')fxPick(\'' + k + '\')" aria-label="' + e.n + '，在地圖上標出這檔展覽"><img src="' + A(e.card || e.hero) + '" alt=""><div class="t"><span>' + off[k].name + '・' + e.items.length + ' 個導覽點</span><b>' + e.n.split('：')[0] + '</b></div></div>'); }); return t.innerHTML; });
+    const named = name => wrap(name, (k, x) => { const h = base[name](k, x); return off[k] ? h.split('常設展廳').join(off[k].name) : h; }); named('fxHead'); named('fxPickCard');
+    wrap('startNav', id => { const k = S.exOnly || S.fxPick, z = off[k]; if (id !== 'entry' || !z || z.fl !== S.floor) return base.startNav(id); return base.startNav('p:' + z.fl + ':' + PLACES[z.fl].findIndex(p => p[1] === z.name + '入口')); });
+  }
+  let extra = [];
 
   /* ---------- 今日活動 ---------- */
   /* 活動與場次是官網帶入的固定資料；後臺能改的是「帶我去」要到哪個點位。前臺沒有的點位（後臺新增的設施）不放按鈕 */
@@ -344,13 +401,13 @@
     buildHours(); buildRooms(okEx); buildEvents(); buildPre(); buildFaq();
     homeSnap = St.viewSnap(St.doc('home'), '', MODE); homeSeed = St.doc('home').versions[0].snap;
     /* 手語線照後臺的手語影片清單，每檔展覽都一樣 */
-    window.exLines = k => { if (/^demo/.test(k)) return base.exLines(k); const L = base.exLines(k).filter(l => l.key !== 'sign'), l = signs[k]; if (l && l.length && okEx[k] && S.lang === 'zh') L.push({ key: 'sign', kind: 'sign', ids: l }); return L; };
+    window.exLines = k => { if (/^demo/.test(k)) return base.exLines(k); const L = base.exLines(k).filter(l => l.key !== 'sign').map(l => (k === 'perm' && l.key === 'main' && extra.length ? Object.assign({}, l, { ids: l.ids.concat(extra) }) : l)), l = signs[k]; if (l && l.length && okEx[k] && S.lang === 'zh') L.push({ key: 'sign', kind: 'sign', ids: l }); return L; };
     window.goSign = n => { const id = signAt[n], k = id && Object.keys(signs).find(q => okEx[q] && signs[q].includes(id)); if (k) { S._full = true; play(id, { type: 'ex', key: k, sg: true }); S.hist = ['home']; return; } base.goSign(''); };
     window.exVoice = k => { const out = []; guideIds(k).forEach(id => { const x = it(id); if (x.voice !== false) trk(x).forEach(t => { t = t.replace('臺灣', ''); if (!out.includes(t)) out.push(t); }); }); return out; };
     window.scrHome = SCREENS.home = () => homeHtml(base.scrHome());
     SCREENS.landing = () => { const h = base.landing(); return homeSnap && !same(homeSnap.landing, homeSeed.landing) ? h.split(A('landing-b.jpg')).join(A(pic(homeSnap.landing))) : h; };
-    /* 還沒選展室的特展在前臺地圖上沒有位置，不放地圖按鈕 */
-    window.scrEx = SCREENS.ex = () => { const h = base.scrEx(); return EXF_LIST.includes(S.ex) ? h : h.replace(/<button class="tealbtn soft exmaplink"[\s\S]*?<\/button>/, ''); };
+    /* 還沒選展區的展覽在前臺地圖上沒有位置，不放地圖按鈕 */
+    window.scrEx = SCREENS.ex = () => { const h = base.scrEx(), z = off[S.ex]; if (z) return h.replace("openExMap('" + S.ex + "','" + (EXHIBITIONS[S.ex].fl === '4F' ? '4F' : '2F') + "')", "openExMap('" + S.ex + "','" + z.fl + "')"); return EXF_LIST.includes(S.ex) ? h : h.replace(/<button class="tealbtn soft exmaplink"[\s\S]*?<\/button>/, ''); };
     return { okEx, shown };
   }
 

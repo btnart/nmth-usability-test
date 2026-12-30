@@ -94,7 +94,7 @@
     st.exhibits.forEach(e => { const g = {}; st.guides.filter(x => x.ex === e.id).forEach(x => { g[x.id] = x.order; }); Object.assign(e.versions[0].snap, { units: clone(e.units), order: g, place: Object.fromEntries(st.guides.filter(x => x.ex === e.id).map(x => [x.id, x.versions[0].snap.unit || ''])) }); });
     tidyImages(st);
     st.docs = seedDocs(S, ver);
-    /* 展覽選展室：展室是固定的，展覽記它在哪一間，展櫃平面圖跟著展覽 */
+    /* 展覽選展區：展覽記它在哪一區，展櫃平面圖跟著展覽 */
     st.exhibits.forEach(e => { Object.assign(e.versions[0].snap, { room: roomOf(e.feed, st.docs.floors.versions[0].snap.rooms), plan: e.id === 'zj' ? { builtin: true, name: '第一特展室展櫃平面圖.svg' } : null }); });
     /* 導覽內容與手語影片的地圖位置放在各自的版本裡（跟著存草稿、更新）；state.pins 只剩共用的路線站點 */
     st.guides.concat(st.signs).forEach(r => { const p = st.pins[r.id] || null; r.versions.forEach(v => { v.snap.pin = p && clone(p); }); delete st.pins[r.id]; });
@@ -108,9 +108,9 @@
     const P = (list, fl) => list.map((p, i) => ({ id: fl + '-' + i, type: p[0], name: p[1], x: p[2], y: p[3], note: typeof p[4] === 'string' ? p[4] : '', tbd: !!p[5] }));
     const lm = {}; Object.entries(S.landmarks).forEach(([fl, l]) => { lm[fl] = l.map((x, i) => ({ id: 'lm-' + fl + '-' + i, name: x[0], x: x[1], y: x[2], note: x[3] })); });
     const maps = {}; Object.entries(S.maps).forEach(([k, m]) => { maps[k] = { src: m.src, name: m.name, w: m.w, h: m.h, file: m.src.split('/').pop(), scale: '' }; });
-    /* 三間特展室。第二特展室前臺目前沒有展覽，範圍照 4F 底圖量，入口與方向提示待館方確認 */
-    const R = k => ({ name: S.rooms[k].name, area: S.rooms[k].area, label: S.rooms[k].label.slice(), entry: S.entries4[k].slice(), tip: S.rooms[k].elevTip });
-    const rooms = { r1: R('zj'), r2: { name: '第二特展室', area: '416,507 881,507 881,737 416,737', label: [648, 507], entry: [648, 511], tip: '出電梯對面 → 第二特展室' }, r3: R('asia') };
+    /* 展區：每一區都記樓層、名稱、範圍、展名標籤、入口、出口（可以沒有）與怎麼走過去。1F 目前沒有展區，由館方新增 */
+    const R = (k, label) => ({ floor: '4F', name: S.rooms[k].name, area: S.rooms[k].area, label, entry: S.entries4[k].slice(), exit: null, tip: S.rooms[k].elevTip });
+    const Z = ZONES(), rooms = { r1: R('zj', ZONE_LABEL.r1.slice()), r2: Z.r2, r3: R('asia', ZONE_LABEL.r3.slice()), r4: Z.r4, p1: Z.p1 };
     const say = S.siteSay || {};
     return {
       home: doc({ landing: F('../b/assets-b/landing-b.jpg'), hero: F('../b/assets-b/home-hero.jpg'), title: '歡迎來到臺史博手機導覽',
@@ -120,7 +120,7 @@
       pre: doc({ name: L4(S.pre.title), text: L4(S.pre.text), tr: {}, img: F(S.pre.img), alt: A.preAlt, audio: clone(S.pre.audio), trackText: {}, sign: S.pre.sign }),
       events: doc({ pins: Object.fromEntries(S.events.map(e => [e.name, e.pin || ''])) }),
       faq: doc({ items: S.faq.map(f => ({ id: f.id, cat: FAQ_CAT[f.id] || '', name: L4(f.q), text: L4(f.a), tr: {}, link: f.link })) }),
-      floors: doc({ maps, rooms, entry2F: S.entries['2F'].slice() }),
+      floors: doc({ maps, rooms }),
       places: doc({ places: { '1F': P(S.places['1F'], '1F'), '2F': P(S.places['2F'], '2F'), '4F': P(S.places['4F'], '4F') },
         finders: S.finders.map(k => ({ k, on: true })).concat([{ k: 'info', on: false }, { k: 'bag', on: false }]), landmarks: lm }),
       paths: doc({ walk: { '1F': { name: 'walk-1f.png', size: '128 × 85 格' }, '2F': { name: 'walk-2f.png', size: '128 × 85 格' }, '4F': { name: 'walk-4f.png', size: '128 × 85 格' } },
@@ -173,7 +173,7 @@
   }
   function load() {
     purgeOld();
-    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { state = JSON.parse(raw); tidyImages(state); tidyZones(state); return; } } catch (e) { /* 壞掉的存檔直接重建 */ }
     state = build(); persist();
   }
   /* 展覽圖片：主圖（hero）必填、每個位置都能用；橫式圖（card）選填，沒有就用主圖。
@@ -184,6 +184,23 @@
       if (s.card && s.card.src && s.hero && s.hero.src && /ex-permanent|mazu|bd-7/.test(s.card.src)) s.card = null;
       const z = s.hero && s.hero.src && SEED_SIZE[s.hero.name]; if (z) { s.hero.w = z[0]; s.hero.h = z[1]; }
     }));
+  }
+  /* 前臺目前沒有資料的展區：範圍照底圖量，入口、標籤與走法待館方確認 */
+  const ZONES = () => ({
+    r2: { floor: '4F', name: '第二特展室', area: '416,507 881,507 881,737 416,737', label: [648, 712], entry: [648, 511], exit: null, tip: '出電梯對面 → 第二特展室' },
+    r4: { floor: '4F', name: 'VR 再現製造所', area: '80,505 283,505 283,673 80,673', label: [182, 650], entry: [283, 590], exit: null, tip: '出電梯往左 → VR 再現製造所' },
+    p1: { floor: '2F', name: '常設展廳', area: '132,147 1410,147 1410,882 816,882 816,911 365,911 365,966 167,966 167,591 132,591', label: [940, 190], entry: [1190, 718], exit: [322, 725], tip: '' } });
+  /* 展名標籤＝前臺現在標展名的位置 */
+  const ZONE_LABEL = { r1: [1172, 712], r2: [648, 712], r3: [182, 322] }, OLD_LABEL = { r1: '1250,507', r2: '648,507', r3: '182,307' };
+  /* 之前存的內容只有 4F 三間特展室，2F 入口另外記：補上樓層、VR 再現製造所與常設展廳，試做過的內容都留著 */
+  function tidyZones(st) {
+    let old = false;
+    st.docs.floors.versions.forEach(({ snap: s }) => {
+      if (!s.entry2F) return; old = true;
+      Object.keys(s.rooms).forEach(k => { const r = s.rooms[k]; if (!r.floor) r.floor = '4F'; if (r.exit === undefined) r.exit = null; if (ZONE_LABEL[k] && String(r.label) === OLD_LABEL[k]) r.label = ZONE_LABEL[k].slice(); });
+      const z = ZONES(); s.rooms.r4 = z.r4; s.rooms.p1 = Object.assign(z.p1, { entry: s.entry2F }); delete s.entry2F;
+    });
+    if (old) st.exhibits.forEach(e => { if (e.id === 'perm') e.versions.forEach(v => { if (!v.snap.room) v.snap.room = 'p1'; }); });
   }
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
@@ -364,9 +381,9 @@
   const guidesOf = ex => state.guides.filter(g => g.ex === ex).sort((a, b) => a.order - b.order);
   const guideName = rec => cur(rec).name.zh || '未命名的導覽內容';
   function blankGuide(ex, unit) {
-    const e = exhibit(ex), rm = docLive('floors').rooms[cur(e).room];
+    const e = exhibit(ex), rm = zones()[cur(e).room];
     return { name: { zh: '', en: '', ja: '', ko: '' }, text: { zh: '', en: '', ja: '', ko: '' }, tr: {}, unit: unit || '', kind: 'voice', no: '',
-      floor: e.feed.floor, zone: rm ? rm.name : e.feed.room.replace(/（.*$/, ''), img: null, alt: '', more: [], audio: {}, trackText: {}, pin: null, maint: { on: false, note: '' } };
+      floor: rm ? rm.floor : e.feed.floor, zone: rm ? rm.name : e.feed.room.replace(/（.*$/, ''), img: null, alt: '', more: [], audio: {}, trackText: {}, pin: null, maint: { on: false, note: '' } };
   }
   function findNo(no, exceptId) { return no ? state.guides.find(g => g.id !== exceptId && cur(g).no === no) || null : null; }
   function nextFreeNo(ex) {
@@ -495,13 +512,17 @@
   function deleteItem(c, id) { const rec = item(c, id); state[c] = state[c].filter(x => x.id !== id); log('刪除', COLL[c].type, id, itemName(c, rec), [{ label: '狀態', before: STATUS[statusOf(rec)].label, after: '已刪除' }]); commit(); }
 
   /* ---------- 共用：頁面層級的內容 ---------- */
-  const DOCS = { i18n: '介面語言與翻譯', privacy: '隱私權政策與個資聲明', home: '首頁管理', hours: '開放時間與休館日', pre: '參觀前先聽', events: '今日活動', faq: '常見問題', floors: '樓層底圖與展室', places: '設施點位', paths: '路徑', site: '園區與離館交通', signs: '手語影片順序', routes: '主題路線順序' };
+  const DOCS = { i18n: '介面語言與翻譯', privacy: '隱私權政策與個資聲明', home: '首頁管理', hours: '開放時間與休館日', pre: '參觀前先聽', events: '今日活動', faq: '常見問題', floors: '樓層底圖與展區', places: '設施點位', paths: '路徑', site: '園區與離館交通', signs: '手語影片順序', routes: '主題路線順序' };
   const doc = k => state.docs[k];
   const docLive = k => liveSnap(state.docs[k]) || cur(state.docs[k]);
-  /* 官網寫的展室對到哪一間（「第三特展室（走廊另有延伸展區）」→ r3）；不在 4F 或對不到就空著，由館方選 */
-  function roomOf(feed, rooms) { return feed.floor === '4F' ? Object.keys(rooms).find(k => (feed.room || '').startsWith(rooms[k].name)) || '' : ''; }
+  /* 官網寫的展室對到哪一個展區（「第三特展室（走廊另有延伸展區）」→ r3）；對不到就空著，由館方選 */
+  function roomOf(feed, rooms) { return Object.keys(rooms).find(k => rooms[k].floor === feed.floor && (feed.room || '').startsWith(rooms[k].name)) || ''; }
+  /* 已經更新到線上的展區；展覽只能選這些 */
+  const zones = () => docLive('floors').rooms;
+  /* 哪些展覽用到這個展區：草稿或線上選了它都算 */
+  const zoneExs = k => state.exhibits.filter(e => cur(e).room === k || (e.status === 'published' && (liveSnap(e) || {}).room === k));
   /* 展櫃平面圖記在展覽裡（s＝展覽的一個版本）：null｜{builtin,name}（前臺原本畫好的，只適用第一特展室）｜{mid,name,size,w,h,at:{x,y,w,rot}}。
-     at 是圖在 4F 底圖上的中心點、寬度（底圖像素）與順時針角度；高度照圖檔比例。還沒選展室就不顯示 */
+     at 是圖在那一層底圖上的中心點、寬度（底圖像素）與順時針角度；高度照圖檔比例。還沒選展區就不顯示 */
   const planOf = s => (s && s.room && s.plan && (!s.plan.builtin || s.room === 'r1') ? s.plan : null);
   function planLabel(s) { const p = planOf(s); return !p ? '' : p.builtin ? p.name : p.name + '（中心 ' + Math.round(p.at.x) + ', ' + Math.round(p.at.y) + '，寬 ' + Math.round(p.at.w) + '，' + p.at.rot + ' 度）'; }
   function planSvg(s) {
@@ -509,7 +530,7 @@
     const src = fileSrc(p), h = p.at.w * p.h / p.w; if (!src) return '';
     return '<image href="' + src + '" x="' + (p.at.x - p.at.w / 2) + '" y="' + (p.at.y - h / 2) + '" width="' + p.at.w + '" height="' + h + '" preserveAspectRatio="none" transform="rotate(' + p.at.rot + ' ' + p.at.x + ' ' + p.at.y + ')"/>';
   }
-  /* 每間展室現在是哪一檔：{展室: {id, snap}}。草稿可能有兩檔選同一間（換檔前先準備），這時顯示 first 指定的那檔，
+  /* 每個展區現在是哪一檔：{展區: {id, snap}}。草稿可能有兩檔選同一區（換檔前先準備），這時顯示 first 指定的那檔，
      沒指定就顯示準備換進來的那檔。over＝{id, snap}：編輯中還沒存的內容 */
   function roomUse(mode, first, over) {
     const out = {}, rank = {};
@@ -520,7 +541,7 @@
     });
     return out;
   }
-  /* 這間展室目前有沒有別檔已上架的展覽；有就不能再上架一檔 */
+  /* 這個展區目前有沒有別檔已上架的展覽；有就不能再上架一檔 */
   const roomClash = (id, room) => (room && state.exhibits.find(e => e.id !== id && e.status === 'published' && (liveSnap(e) || {}).room === room)) || null;
   function applyLive(k) { if (k === 'floors') { const m = liveSnap(state.docs.floors).maps; Object.keys(state.maps).forEach(f => { if (m[f]) state.maps[f] = { src: m[f].src, w: m[f].w, h: m[f].h, name: m[f].name }; }); } }
   function saveDoc(k, snap, mode, diff) {
@@ -638,7 +659,7 @@
   function diffExhibit(a, b) {
     const out = [], add = (label, x, y) => { if ((x || '') !== (y || '')) out.push({ label, before: x || '', after: y || '' }); };
     add('主圖', fileLabel(a.hero), fileLabel(b.hero)); add('主圖替代文字', a.heroAlt, b.heroAlt); add('橫式圖', fileLabel(a.card), fileLabel(b.card));
-    const rn = o => ((docLive('floors').rooms[o.room] || {}).name || ''); add('展室', rn(a), rn(b)); add('展櫃平面圖', planLabel(a), planLabel(b));
+    const rn = o => ((docLive('floors').rooms[o.room] || {}).name || ''); add('展區', rn(a), rn(b)); add('展櫃平面圖', planLabel(a), planLabel(b));
     add('補充資料', a.extras.map(x => x.name).join('、'), b.extras.map(x => x.name).join('、'));
     if (a.units && b.units) add('單元', a.units.map(u => u.name).join('、'), b.units.map(u => u.name).join('、'));
     if (a.units && b.units && a.loose != null && b.loose != null && a.loose !== b.loose) { const at = (o) => (o.loose >= o.units.length ? (o.units.length ? '所有單元後面' : '') : '「' + o.units[o.loose].name + '」前面'); add('「' + ORPHAN + '」的位置', at(a), at(b)); }
@@ -777,7 +798,7 @@
     guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
     trState, pin, setPin, savePin, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
     COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem,
-    planOf, planSvg, roomUse, roomClash, DOCS, doc, docLive, saveDoc, restoreDoc,
+    planOf, planSvg, zones, zoneExs, roomUse, roomClash, DOCS, doc, docLive, saveDoc, restoreDoc,
     stop, routesOfStop, saveStop, FRONT_URL, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
     A, login, logout, setNet, lockLeft, ipNow, pwProblem, addUser, updateUser, setUserActive, resetPw, unlockUser, setSecurity, exNames,

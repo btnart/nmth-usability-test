@@ -533,7 +533,7 @@
         chip('只看位置待確認', PV.tbd, { act: 'pv-tbd', n: tbdN }) + '<span class="toolbar__grow"></span>' + UI.search({ id: 'pv-q', label: '搜尋位置', value: PV.q, placeholder: '搜尋名稱', act: 'pv-q' }) + '</div>' +
         (tbdN || otherTbd ? UI.notice({ kind: 'warn', text: (tbdN ? '這一層有 ' + tbdN + ' 筆位置待確認' + (otherTbd ? '，其他樓層還有 ' + otherTbd + ' 筆' : '') + '。' + (items.some(pvCan) ? '在清單選一筆，直接在地圖上放好位置。' : '') : '這一層的位置都確認了，其他樓層還有 ' + otherTbd + ' 筆位置待確認。') }) : '') +
         '<div class="split"><div class="split__sticky stack stack--sm"><div id="pv-map">' + pinsMap(items) + '</div>' +
-        UI.legend([['guide', '導覽內容'], ['sign', '手語影片'], ['stop', '路線站點'], ['guide', '位置待確認（暫定位置）', true]]) + (PV.floor === '4F' && planOver('4F') !== planOver('4F', { mode: 'live' }) ? '<p class="small muted">圖上的展櫃平面圖是草稿，還沒更新到前臺。</p>' : '') + '</div>' +
+        UI.legend([['guide', '導覽內容'], ['sign', '手語影片'], ['stop', '路線站點'], ['guide', '位置待確認（暫定位置）', true]]) + (planOver(PV.floor) !== planOver(PV.floor, { mode: 'live' }) ? '<p class="small muted">圖上的展櫃平面圖是草稿，還沒更新到前臺。</p>' : '') + '</div>' +
         '<div id="pv-side">' + pinsSide(items, list) + '</div></div></div>';
     },
     acts: {

@@ -1,4 +1,4 @@
-/* 地圖與點位：樓層底圖與展室、設施點位、路徑、園區與離館交通。
+/* 地圖與點位：樓層底圖與展區、設施點位、路徑、園區與離館交通。
    每頁是一份頁面層級的內容（存草稿／更新）；位置一律用同一個地圖選點元件。 */
 (function () {
   'use strict';
@@ -44,45 +44,96 @@
   }
 
   /* =====================================================================
-     樓層底圖與展室
+     樓層底圖與展區：一層樓一個分頁，左邊地圖，右邊底圖設定與這一層的展區
      ===================================================================== */
-  const FLOORS = ['site', '1F', '2F', '4F'];
-  const FL = Editor({ kind: 'doc', key: 'floors', noUnpublish: true, title: () => '樓層底圖與展室', crumbs: crumbs('樓層底圖與展室'),
-    diff: diffBy([].concat(
-      FLOORS.map(f => ['底圖（' + f + '）', s => s.maps[f].file + '・' + s.maps[f].name + (s.maps[f].scale ? '・' + s.maps[f].scale : '')]),
-      ['r1', 'r2', 'r3'].map((k, i) => ['展室（' + (i + 1) + '）', s => { const r = s.rooms[k]; return [r.name, '範圍 ' + r.area, '展名標籤 ' + xy(r.label), '入口 ' + xy(r.entry), r.tip].join('｜'); }]),
-      [['2F 常設展入口', s => xy(s.entry2F)]])) });
+  const FLOORS = ['site', '1F', '2F', '4F'], MV = { floor: '4F' };
   const validArea = a => /^\s*(\d+(\.\d+)?,\d+(\.\d+)?\s+){2,}\d+(\.\d+)?,\d+(\.\d+)?\s*$/.test(a || '');
+  const zonesOn = (d, f) => Object.keys(d.rooms).filter(k => d.rooms[k].floor === f);
+  const sameName = (d, k) => Object.keys(d.rooms).some(x => x !== k && d.rooms[x].floor === d.rooms[k].floor && d.rooms[x].name.trim() === d.rooms[k].name.trim() && d.rooms[k].name.trim());
+  const nameTip = (d, k) => (sameName(d, k) ? '這一層已經有同名的展區，換一個名稱' : '填寫名稱');
+  const PT = { label: '展名標籤', entry: '入口', exit: '出口' };
+  const zoneText = r => (r ? [r.floor, r.name, '範圍 ' + r.area, '展名標籤 ' + xy(r.label), '入口 ' + xy(r.entry), '出口 ' + xy(r.exit), r.tip].join('｜') : '');
+  const at = p => 'X ' + p[0] + '，Y ' + p[1];
+  const exNames = l => l.map(e => '「' + exShort(e) + '」').join('、');
+  const mapsDiff = diffBy(FLOORS.map(f => ['底圖（' + f + '）', s => s.maps[f].file + '・' + s.maps[f].name + (s.maps[f].scale ? '・' + s.maps[f].scale : '')]));
+  /* 線上有、草稿刪掉，但又有展覽選了它（例如還原到更早的版本）：更新前要先處理 */
+  const lostZones = d => Object.entries(Store.zones()).filter(([k]) => !d.rooms[k] && Store.zoneExs(k).length);
+  const FL = Editor({ kind: 'doc', key: 'floors', noUnpublish: true, title: () => '樓層底圖與展區', crumbs: crumbs('樓層底圖與展區'),
+    diff(a, b) {
+      const A = (a || { rooms: {} }).rooms, B = b.rooms, ids = [...new Set(Object.keys(A).concat(Object.keys(B)))];
+      return mapsDiff(a, b).concat(diffBy(ids.map(k => ['展區（' + ((B[k] || A[k]).name || '未命名') + '）', s => zoneText(s.rooms[k])]))(a, b));
+    },
+    checks(d) {
+      const must = [];
+      Object.entries(d.rooms).forEach(([k, r]) => { const n = r.floor + ' ' + (r.name.trim() || '新展區'); [['name', 'rm-n-' + k, r.name.trim() && !sameName(d, k), nameTip(d, k)], ['area', 'rm-area-' + k, validArea(r.area), '圈出範圍'], ['entry', 'rm-entry-' + k, r.entry, '設定入口']].forEach(([f, field, ok, todo]) => must.push({ key: k + f, field, label: n, ok: !!ok, todo })); });
+      lostZones(d).forEach(([k, r]) => must.push({ key: k + 'lost', field: 'zn-add', label: r.floor + ' ' + r.name, ok: false, todo: exNames(Store.zoneExs(k)) + '還在用這個展區，先幫展覽換展區' }));
+      return { must, advice: [], ready: must.every(m => m.ok), done: must.filter(m => m.ok).length };
+    },
+    guard(d, mode) { if (mode !== 'draft') { const m = FL.checks().must.find(x => !x.ok); if (m) reveal(m.field); } } });
+  function reveal(field) { const k = String(field || '').replace(/^rm-(n|area|entry)-/, ''), r = FL.d.rooms[k]; if (r && r.floor !== MV.floor) { MV.floor = r.floor; App.paint(true); } }
+  const shapesOn = f => zonesOn(FL.d, f).map((k, i) => ({ points: FL.d.rooms[k].area, n: i + 1 })).filter(s => validArea(s.points));
   function floorsBody() {
-    const d = FL.d, ro = FL.ro();
-    const maps = '<section class="card"><div class="card__head"><h2 class="card__title">底圖</h2><span class="card__meta">換底圖後，到「導覽點位」確認各點的位置</span></div><div class="card__body card__body--flush"><div class="tablewrap"><table class="table"><caption class="sr-only">底圖</caption><thead><tr><th scope="col">樓層名稱</th><th scope="col">底圖檔案</th><th scope="col">比例尺</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' +
-      FLOORS.map(f => { const m = d.maps[f]; return '<tr><td>' + input({ id: 'fm-n-' + f, value: m.name, bind: 'maps.' + f + '.name', disabled: ro, cls: 'input--sm', attrs: { maxlength: 8, 'aria-label': f + ' 樓層名稱' } }) + '</td>' +
-        '<td><div class="cellmedia"><img class="thumb" src="' + esc(m.src) + '" alt=""><div><span class="table__name">' + esc(m.file) + '</span><p class="table__sub">' + m.w + ' × ' + m.h + ' px</p></div></div></td>' +
-        '<td>' + input({ id: 'fm-s-' + f, value: m.scale, bind: 'maps.' + f + '.scale', disabled: ro, placeholder: '例：100 px = 10 公尺', attrs: { maxlength: 30, 'aria-label': f + ' 比例尺' } }) + '</td>' +
-        '<td class="table__act">' + (ro ? '' : UI.filePick('更換', { sm: true, accept: 'image/png,image/jpeg,image/svg+xml', act: 'fm-file', data: { f }, aria: '更換 ' + m.name + ' 底圖' })) + '</td></tr>'; }).join('') + '</tbody></table></div></div></section>';
-    const R = d.rooms, shapes = Object.values(R).filter(r => validArea(r.area)).map(r => ({ points: r.area }));
-    const pins = [].concat(...Object.entries(R).map(([k, r]) => [{ id: k + '-label', x: r.label[0], y: r.label[1], kind: 'place', label: r.name + ' 展名標籤' }, { id: k + '-entry', x: r.entry[0], y: r.entry[1], kind: 'stop', label: r.name + ' 入口' }]));
-    const use = Store.roomUse('live'), exOf = k => (use[k] ? '現在是「' + exShort(Store.exhibit(use[k].id)) + '」' : '現在沒有展覽');
-    const noRoom = st().exhibits.filter(e => e.feed.floor === '4F' && !Store.cur(e).room).map(e => '「' + exShort(e) + '」');
-    const room = (k, r) => '<div class="card mt-4"><div class="card__head"><h3 class="card__title">' + esc(r.name) + '</h3><span class="card__meta">4F・' + esc(exOf(k)) + '</span></div><div class="card__body">' +
-      '<div class="fieldrow">' + field('展室名稱', input({ id: 'rm-n-' + k, value: r.name, bind: 'rooms.' + k + '.name', disabled: ro, attrs: { maxlength: 20 } }), { id: 'rm-n-' + k }) +
-      field('出電梯方向提示', input({ id: 'rm-t-' + k, value: r.tip, bind: 'rooms.' + k + '.tip', disabled: ro, attrs: { maxlength: 40 } }), { id: 'rm-t-' + k }) + '</div>' +
-      '<div class="mt-4">' + field('展室範圍', input({ id: 'rm-a-' + k, value: r.area, bind: 'rooms.' + k + '.area', disabled: ro, error: !validArea(r.area), hint: 1 }), { id: 'rm-a-' + k, error: validArea(r.area) ? '' : '至少三個點，格式「x,y x,y x,y」', hint: '依序填範圍的角落座標，地圖上的框會跟著變。' }) + '</div>' +
-      '<div class="row mt-4">' + btn('展名標籤 ' + xy(r.label), { sm: true, icon: 'pin', act: 'rm-pos', data: { k, p: 'label' }, disabled: ro && false }) + btn('入口 ' + xy(r.entry), { sm: true, icon: 'pin', act: 'rm-pos', data: { k, p: 'entry' } }) + '</div>' +
-      '</div></div>';
-    const rooms = '<section class="card"><div class="card__head"><h2 class="card__title">特展室</h2><span class="card__meta">展室是固定的。展覽在哪一間、展櫃平面圖，到展覽的「基本資料與圖片」設定</span></div><div class="card__body"><div class="split"><div class="split__sticky stack stack--sm">' +
-      UI.mapView(st().maps['4F'], pins, { shapes, over: planOver('4F', { mode: 'live' }), alt: '框起來的是特展室範圍' }) + UI.legend([['place', '展名標籤'], ['stop', '展室入口']]) + '</div><div>' + Object.entries(R).map(([k, r]) => room(k, r)).join('') + (noRoom.length ? '<div class="mt-4">' + UI.notice({ text: noRoom.join('、') + '還沒選展室，到展覽的「基本資料與圖片」選。' }) + '</div>' : '') + '</div></div></div></section>';
-    const e2 = '<section class="card"><div class="card__head"><h2 class="card__title">2F 常設展入口</h2></div><div class="card__body"><div class="row"><span>' + esc(st().maps['2F'].name) + ' ' + xy(d.entry2F) + '</span>' + btn(ro ? '查看位置' : '調整位置', { sm: true, icon: 'pin', act: 'e2-pos' }) + '</div></div></section>';
-    return maps + rooms + e2;
+    const d = FL.d, ro = FL.ro(), f = MV.floor, m = d.maps[f], ids = zonesOn(d, f), use = Store.roomUse('live'), err = FL.showErr;
+    const base = '<section class="card"><div class="card__head"><h2 class="card__title">底圖</h2></div><div class="card__body">' +
+      UI.fileRow({ icon: 'map', title: m.file, file: { name: m.w + ' × ' + m.h + ' px' }, actions: ro ? '' : UI.filePick('更換', { sm: true, accept: 'image/png,image/jpeg,image/svg+xml', act: 'fm-file', data: { f }, aria: '更換 ' + m.name + ' 底圖' }) }) +
+      '<div class="fieldrow mt-4">' + field(f === 'site' ? '地圖名稱' : '樓層名稱', input({ id: 'fm-n-' + f, value: m.name, bind: 'maps.' + f + '.name', disabled: ro, attrs: { maxlength: 8 } }), { id: 'fm-n-' + f }) +
+      field('比例尺', input({ id: 'fm-s-' + f, value: m.scale, bind: 'maps.' + f + '.scale', disabled: ro, placeholder: '例：100 px = 10 公尺', attrs: { maxlength: 30 } }), { id: 'fm-s-' + f }) + '</div>' +
+      (ro ? '' : '<p class="field__hint mt-3">換底圖後，' + (f === 'site' ? '到「園區與離館交通」確認各點的位置。' : '確認展區範圍，再到「導覽點位」「設施點位」確認各點的位置。') + '</p>') + '</div></section>';
+    if (f === 'site') return tabs() + '<div class="split"><div class="split__sticky">' + UI.mapView(m, [], { alt: '園區全圖' }) + '</div><div class="stack">' + base +
+      '<section class="card"><div class="card__body"><p>全區地圖沒有展區。停車場、公車站和出入口在「園區與離館交通」設定。</p><p class="mt-3"><a class="btn btn--sm" href="#/site">' + icon('pin') + '<span>前往園區與離館交通</span></a></p></div></section></div></div>';
+    const pins = [].concat(...ids.map(k => Object.keys(PT).filter(p => d.rooms[k][p]).map(p => ({ id: k + p, x: d.rooms[k][p][0], y: d.rooms[k][p][1], kind: { label: 'place', entry: 'stop', exit: 'sign' }[p], label: d.rooms[k].name + ' ' + PT[p] }))));
+    const row = (k, id, label, text, act, p, o) => '<div class="zone__row' + (o && o.bad ? ' is-bad' : '') + '"><b>' + label + '</b><span>' + text + '</span>' + btn(ro ? '查看' : o && o.empty ? '設定' : '調整', { sm: true, icon: 'pin', act, data: { k, p }, disabled: ro && o && o.empty, attrs: { id, 'aria-label': (ro ? '查看' : o && o.empty ? '設定' : '調整') + (d.rooms[k].name || '新展區') + '的' + label } }) + '</div>';
+    const zone = (k, i) => {
+      const r = d.rooms[k], on = Store.zoneExs(k), live = use[k] && Store.exhibit(use[k].id), isNew = !Store.zones()[k], ok = validArea(r.area);
+      return '<div class="card zone" id="zone-' + k + '"><div class="card__head"><h3 class="card__title"><span class="zone__n" aria-hidden="true">' + (i + 1) + '</span>' + esc(r.name || '新展區') + '</h3><span class="card__meta">' + esc(isNew ? '還沒更新到線上' : live ? '現在是' + exNames([live]) : on.length ? '草稿選了' + exNames(on) : '現在沒有展覽') + '</span><span class="card__grow"></span>' +
+        (ro ? '' : btn('刪除' + (r.name || '新展區'), { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'zn-del', data: { k } })) + '</div><div class="card__body">' +
+        field('名稱', input({ id: 'rm-n-' + k, value: r.name, bind: 'rooms.' + k + '.name', disabled: ro, error: err && (!r.name.trim() || sameName(d, k)), attrs: { maxlength: 20 } }), { id: 'rm-n-' + k, req: '必填', error: err && (!r.name.trim() || sameName(d, k)) ? nameTip(d, k) : '' }) +
+        '<div class="zone__rows">' + row(k, 'rm-area-' + k, '範圍', ok ? r.area.trim().split(/\s+/).length + ' 個角落' : '還沒圈出範圍', 'rm-area', '', { empty: !ok, bad: err && !ok }) +
+        row(k, 'rm-label-' + k, '展名標籤', at(r.label), 'rm-pos', 'label') + row(k, 'rm-entry-' + k, '入口', r.entry ? at(r.entry) : '還沒設定，必填', 'rm-pos', 'entry', { empty: !r.entry, bad: err && !r.entry }) +
+        row(k, 'rm-exit-' + k, '出口', r.exit ? at(r.exit) : '沒有另外的出口', 'rm-pos', 'exit', { empty: !r.exit }) + '</div>' +
+        '<div class="mt-4">' + field('怎麼走過去', input({ id: 'rm-t-' + k, value: r.tip, bind: 'rooms.' + k + '.tip', disabled: ro, placeholder: '例：出電梯往右 → 第一特展室', attrs: { maxlength: 40 } }), { id: 'rm-t-' + k }) + '</div></div></div>';
+    };
+    const noRoom = st().exhibits.filter(e => e.feed.floor === f && !Store.zones()[Store.cur(e).room]);
+    const list = '<section><div class="toolbar"><h2 class="card__title">' + esc(m.name) + ' 的展區</h2><span class="toolbar__grow"></span>' + (ro ? '' : btn('新增展區', { sm: true, icon: 'plus', act: 'zn-add', attrs: { id: 'zn-add' } })) + '</div>' +
+      (ids.length ? ids.map(zone).join('') : '<div class="card"><div class="card__body">' + UI.empty({ icon: 'map', title: '這一層還沒有展區', desc: ro ? '' : '按「新增展區」，直接在地圖上圈出範圍。' }) + '</div></div>') +
+      (noRoom.length ? '<div class="mt-4">' + UI.notice({ text: exNames(noRoom) + '還沒選展區，到展覽的「基本資料與圖片」選。' }) + '</div>' : '') + '<p class="field__hint mt-4">展區更新到線上後，展覽才選得到。展櫃平面圖跟著展覽，在展覽的「基本資料與圖片」上傳。</p></section>';
+    return tabs() + '<div class="split"><div class="split__sticky stack stack--sm">' + UI.mapView(m, pins, { shapes: shapesOn(f), over: planOver(f, { mode: 'live' }), alt: ids.length ? '框起來的是展區' : '' }) +
+      (ids.length ? UI.legend([['place', '展名標籤'], ['stop', '入口'], ['sign', '出口']]) : '') + '</div><div class="stack">' + base + list + '</div></div>';
   }
+  const tabs = () => UI.tabs(FLOORS.map(f => ({ k: f, label: f === 'site' ? '全區' : f, extra: f === 'site' ? '' : '<span class="tab__count">' + zonesOn(FL.d, f).length + '</span>' })), MV.floor, 'mv-tab', { label: '樓層' });
+  const overOf = (f, only) => shapesOn(f).map(s => '<polygon class="mapsvg__area" points="' + esc(s.points) + '"/>').join('') + planOver(f);
+  const areasBut = (f, k) => zonesOn(FL.d, f).filter(x => x !== k).map(x => FL.d.rooms[x].area).filter(validArea);
+  const back = id => { App.paint(true); FL.live(); const e = document.getElementById(id); if (e) e.focus({ preventScroll: true }); };
   docPage('maps', FL, floorsBody, {
-    preview: () => ({ go: 'map:4F', label: '地圖・4F', fixed: '底圖' }),
+    preview: () => (MV.floor === 'site' ? { go: 'home:map', label: '首頁・展區地圖', fixed: '底圖' } : { go: 'map:' + MV.floor, label: '地圖・' + MV.floor, fixed: '底圖' }),
+    reveal,
     files: {
       'fm-file'(f, el) { const k = el.dataset.f; UI.readImage(f).then(m => { const mid = Store.addMedia(m); Object.assign(FL.d.maps[k], { src: Store.imgSrc({ mid }), file: m.name, w: m.w, h: m.h }); App.paint(true); FL.live(); UI.toast(FL.d.maps[k].name + ' 底圖已換成 ' + m.name + '，按「更新」後前臺才會換'); }).catch(e => UI.toast(e.message, { kind: 'error' })); },
     },
     acts: {
-      async 'rm-pos'(el) { const r = FL.d.rooms[el.dataset.k], k = el.dataset.p, p = await pickXY(r.name + (k === 'label' ? ' 展名標籤' : ' 入口'), '4F', r[k], [], FL.ro()); if (!p) return; r[k] = p; App.paint(true); FL.live(); },
-      async 'e2-pos'() { const p = await pickXY('2F 常設展入口', '2F', FL.d.entry2F, [], FL.ro()); if (!p) return; FL.d.entry2F = p; App.paint(true); FL.live(); },
+      'mv-tab'(el) { MV.floor = el.dataset.k; back('tab-mv-tab-' + MV.floor); },
+      async 'rm-pos'(el) {
+        const { k, p } = el.dataset, r = FL.d.rooms[k], f = r.floor, cur = r[p], ro = FL.ro();
+        const v = await UI.mapPicker({ title: (r.name || '新展區') + '：' + PT[p], maps: FL.d.maps, floors: [f], defaultFloor: f, value: cur ? { floor: f, x: cur[0], y: cur[1] } : null, others: Object.keys(PT).filter(x => x !== p && r[x]).map(x => ({ floor: f, x: r[x][0], y: r[x][1] })), othersNote: '灰色小點是這個展區的其他位置。', over: () => overOf(f), readonly: ro, keep: p !== 'exit', note: '套用後還要存檔' });
+        if (v === undefined || ro || (!v && p !== 'exit')) return; r[p] = v ? [Math.round(v.x), Math.round(v.y)] : null; back('rm-' + p + '-' + k);
+      },
+      async 'rm-area'(el) {
+        const k = el.dataset.k, r = FL.d.rooms[k], v = await UI.areaEditor({ title: (r.name || '新展區') + '：範圍', map: FL.d.maps[r.floor], value: validArea(r.area) ? r.area : '', others: areasBut(r.floor, k), over: planOver(r.floor), readonly: FL.ro() });
+        if (!v || v === r.area) return; r.area = v; back('rm-area-' + k);
+        const gone = Store.zoneExs(k).filter(e => (Store.cur(e).plan || {}).at); if (gone.length) UI.toast('範圍改好了。' + exNames(gone) + '的平面圖沒有跟著移動，到展覽確認位置');
+      },
+      async 'zn-add'() {
+        const f = MV.floor, v = await UI.areaEditor({ title: '新增展區：' + FL.d.maps[f].name, map: FL.d.maps[f], value: '', others: areasBut(f), over: planOver(f) }); if (!v) return;
+        const k = uid('z'), q = v.split(' ').map(a => a.split(',').map(Number)), mid = i => { const a = q.map(p => p[i]); return Math.round((Math.min(...a) + Math.max(...a)) / 2); };
+        FL.d.rooms[k] = { floor: f, name: '', area: v, label: [mid(0), mid(1)], entry: null, exit: null, tip: '' }; back('rm-n-' + k);
+        const c = document.getElementById('zone-' + k); if (c) c.scrollIntoView({ block: 'center' }); UI.toast('範圍圈好了，接著填名稱、設定入口');
+      },
+      async 'zn-del'(el) {
+        const k = el.dataset.k, r = FL.d.rooms[k], on = Store.zoneExs(k), n = r.name || '新展區';
+        if (on.length) { await UI.confirm({ title: '還不能刪除「' + n + '」', ok: '知道了', hideCancel: true, body: '<p>' + esc(exNames(on)) + '正在用這個展區。先到展覽的「基本資料與圖片」換成別的展區，再回來刪除。</p>' }); return; }
+        if (!await UI.confirm({ title: '刪除「' + n + '」？', ok: '刪除', danger: true, body: '<p>名稱、範圍、入口和出口都會移除。按「更新」後，線上才會拿掉。</p>' })) return;
+        delete FL.d.rooms[k]; back('zn-add');
+      },
     },
   });
 
