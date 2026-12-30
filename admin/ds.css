@@ -255,6 +255,7 @@ h1:focus-visible,main:focus-visible,[tabindex="-1"]:focus-visible{outline:none}
 /* ---------- 6. 表格與列 ---------- */
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .toolbar__grow{flex:1}
+.toolbar__line{flex:0 0 100%}   /* 自成一排的篩選 */
 /* 工具列裡帶標籤的下拉選單：標籤放左邊，和同一排的勾選、按鈕對齊 */
 .toolfield{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
 .toolfield>label{flex:0 0 auto;font-size:var(--fz-2);font-weight:var(--fw-medium);color:var(--text-2)}
@@ -593,6 +594,7 @@ button.mpin:focus-visible{outline:2px solid var(--ink);outline-offset:4px;z-inde
 .split{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--sp-5);align-items:start}
 .split>.card+.card{margin-top:0}
 .split__sticky{position:sticky;top:calc(var(--top-h) + var(--sp-4))}
+.pagehead--sticky~.split .split__sticky{top:calc(var(--top-h) + 112px + var(--sp-4))}   /* 頁首也固定時，地圖停在頁首下面，不會被蓋住 */
 /* 數字磚：待處理的分類與筆數，點了跳到那一段 */
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:var(--sp-3);margin-bottom:var(--sp-5)}
 .tile{display:flex;flex-direction:column;gap:2px;padding:var(--sp-3) var(--sp-4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-3);color:var(--text-2);font-size:var(--fz-2);text-decoration:none}
@@ -704,6 +706,8 @@ button.mpin:focus-visible{outline:2px solid var(--ink);outline-offset:4px;z-inde
 /* 可展開的列：異動紀錄的異動前後、意見回饋全文 */
 .rowtoggle .ic{transition:transform .15s var(--ease)}
 .rowtoggle[aria-expanded="true"] .ic{transform:rotate(90deg)}
+.table__open{cursor:pointer}
+.table__open:hover .table__name{color:var(--brand-700);text-decoration:underline;text-underline-offset:2px}   /* 整列都能點，點了在下面展開 */
 .table tr.table__detail td{background:var(--surface-2);padding:var(--sp-3) var(--sp-5) var(--sp-4)}
 .table tr.table__detail:hover td{background:var(--surface-2)}
 .table tr.is-target td{background:var(--gold-50)}

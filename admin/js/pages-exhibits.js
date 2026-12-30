@@ -117,6 +117,11 @@
     return jump + '<div class="card"><div class="tablewrap"><table class="table"><caption class="sr-only">展覽列表</caption><thead><tr>' + (editor ? '<th scope="col">順序</th>' : '') +
       '<th scope="col">展覽</th><th scope="col">位置</th><th scope="col">導覽內容</th><th scope="col">待處理</th><th scope="col">狀態</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
   }
+  /* 官網已公布、導覽系統還沒加入的展覽：不提示的話，要按了「新增展覽」才會知道。全部加入後就不顯示 */
+  function newOnSite() {
+    const list = st().candidates;
+    return list.length ? UI.notice({ title: '官網有 ' + list.length + ' 檔展覽還沒加入', text: list.map(x => x.name).join('、'), action: btn('加入', { sm: true, icon: 'plus', act: 'ex-add' }) }) : '';
+  }
   App.page('exhibits', {
     route: /^exhibits$/, nav: 'exhibits',
     preview: () => ({ label: '首頁' }),
@@ -125,6 +130,7 @@
       if (!all.length) return '<div class="page"><div class="pagehead"><div class="pagehead__main"><h1>展覽列表</h1></div></div><div class="card">' + UI.empty({ icon: 'layers', title: '還沒有指派給你的展覽', desc: '請洽系統管理員 ' + Store.adminContact() + ' 指定你負責的展覽。' }) + '</div></div>';
       return '<div class="page"><div class="pagehead"><div class="pagehead__main">' + UI.crumb([{ label: '展覽與導覽內容' }, { label: '展覽列表' }]) + '<h1>展覽列表</h1></div>' +
         '<div class="pagehead__actions">' + (admin ? btn('新增展覽', { variant: 'primary', icon: 'plus', act: 'ex-add' }) : '') + '</div></div>' +
+        (admin ? newOnSite() : '') +
         '<div class="toolbar">' + UI.search({ id: 'ex-q', label: '搜尋', value: L.q, placeholder: '搜尋展覽名稱，或輸入三位數編號', act: 'q' }) +
         '<div class="row" role="group" aria-label="依待處理項目篩選">' + issueChips(c, L.issue) + '</div><span class="toolbar__grow"></span>' +
         select({ id: 'ex-type', label: '類型', value: L.type, act: 'ftype', options: [['', '全部類型'], ['常設展', '常設展'], ['特展', '特展']] }) +
@@ -449,17 +455,19 @@
   /* AI 翻譯：從翻譯記憶取草稿（同一段繁中已經翻過的譯文）；取不到就是翻譯失敗 */
   function aiTranslate(d, l) {
     const n = d.name.zh.trim() ? Store.trMemory(d.name.zh, l) : '', t = d.text.zh.trim() ? Store.trMemory(d.text.zh, l) : '';
-    return (d.name.zh.trim() && !n) || (d.text.zh.trim() && !t) ? null : [n, t];
+    const z = d.kind === 'voice' ? Store.descOf(d, 'zh') : '', s = z ? Store.trMemory(z, l) : '';
+    return (d.name.zh.trim() && !n) || (d.text.zh.trim() && !t) || (z && !s) ? null : [n, t, s];
   }
+  const gDesc = d => { d.desc = Object.assign({ zh: '', en: '', ja: '', ko: '' }, d.desc); return d; };
   function gInit(ctx) {
     const id = ctx.params[0];
     if (id === 'new') {
       const ex = ctx.query.ex; if (!Store.exhibit(ex)) { G = null; return; }
-      const d = Store.blankGuide(ex, ctx.query.unit || '');
+      const d = gDesc(Store.blankGuide(ex, ctx.query.unit || ''));
       G = { id: null, ex, d, base: JSON.stringify(d), lang: 'zh', track: 'zh', showErr: false, ai: '', upErr: {} };
     } else {
       const rec = Store.guide(id); if (!rec) { G = null; return; }
-      const d = Store.clone(Store.cur(rec));
+      const d = gDesc(Store.clone(Store.cur(rec)));
       G = { id, ex: rec.ex, d, base: JSON.stringify(d), lang: keepLang || 'zh', track: keepLang ? keepTrack : 'zh', showErr: false, ai: '', upErr: {} };
     }
     keepLang = '';
@@ -496,7 +504,7 @@
   }
   /* 名稱和逐字稿（介紹文字）是同一份翻譯：在名稱或音檔區塊按 AI 翻譯、標為已審核，兩邊一起變 */
   function gTrHead(l) {
-    const s = Store.trState(G.d, l), S = Store.TR_STATE[s], ro = gRO(), has = (G.d.name[l] || '').trim() || (G.d.text[l] || '').trim(), busy = G.ai === l;
+    const s = Store.trState(G.d, l), S = Store.TR_STATE[s], ro = gRO(), has = Store.hasTr(G.d, l), busy = G.ai === l;
     return tag(S.label, S.tag, s === 'ai' ? 'sparkles' : null) + '<span class="bilingual__grow">' + (busy ? '正在翻譯…' : S.note) + '</span>' +
       (ro ? '' : btn(has ? '重新翻譯' : 'AI 翻譯', { sm: true, variant: has ? 'ghost' : '', icon: 'sparkles', act: 'ai', data: { l }, busy }) +
         (s === 'ai' || s === 'draft' ? btn('標為已審核', { sm: true, icon: 'check', act: 'tr-review', data: { l }, disabled: busy }) : s === 'stale' ? btn('標為已更新', { sm: true, icon: 'check', act: 'tr-review', data: { l }, disabled: busy }) : ''));
@@ -514,12 +522,18 @@
     return '<div class="bilingual__bar" id="g-trhead-' + at + '" role="status">' + gTrHead(l) + '</div>' + (G.aiErr === l && G.aiAt === at && G.ai !== l ? UI.notice({ kind: 'error', id: 'aifail', text: KIT.AI_FAIL, action: btn('再試一次', { sm: true, icon: 'refresh', act: 'ai', data: { l } }) }) : '') +
       '<div class="bilingual"><div class="bilingual__ref"><div class="bilingual__head">繁體中文（對照）</div>' + ref + '</div><div><div class="bilingual__head"><span lang="' + tagL + '">' + esc(langName(l)) + '</span></div>' + mine + '</div></div>';
   }
-  /* 語音導覽的逐字稿在音檔卡，這裡只有名稱；文字導覽的介紹文字留在這裡 */
+  /* 語音導覽另外寫的介紹文字（選填）。外文：繁中有填才需要 */
+  function gDescField(l) {
+    const d = G.d, ro = gRO(), busy = G.ai === l, tagL = st().langs.find(x => x.k === l).tag;
+    if (l !== 'zh' && !Store.descOf(d, 'zh') && !Store.descOf(d, l)) return '<p class="small muted mt-4">繁體中文沒有另外填介紹文字，前臺會顯示逐字稿，這裡不用填。</p>';
+    return field('介紹文字', textarea({ id: 'f-desc-' + l, value: d.desc[l], bind: 'desc.' + l, cls: 'textarea--tall', disabled: ro || busy, lang: l === 'zh' ? '' : tagL, hint: l === 'zh' }), { id: 'f-desc-' + l, req: l === 'zh' ? '選填' : '', hint: l === 'zh' ? '顯示在導覽頁的「介紹」。和逐字稿不同才填，留空就顯示逐字稿。' : '' });
+  }
+  /* 語音導覽的逐字稿在音檔卡，這裡是名稱與介紹文字；文字導覽的內容也在這裡 */
   function gCardText() {
     const d = G.d, l = G.lang, ro = gRO(), err = gErrors(), voice = d.kind === 'voice', tagL = st().langs.find(x => x.k === l).tag;
     const name = field('名稱', input({ id: 'f-name-' + l, value: d.name[l], bind: 'name.' + l, disabled: ro || G.ai === l, error: err['f-name-' + l], attrs: l === 'zh' ? { maxlength: 60 } : { lang: tagL } }), { id: 'f-name-' + l, req: l === 'zh' ? '上架必填' : '', error: err['f-name-' + l] });
-    const body = l === 'zh' ? name + (voice ? '' : gTextField('zh')) : gBilingual(l, 'name', gRef('名稱', d.name.zh) + (voice ? '' : gRef(txtLabel(), d.text.zh, true)), name + (voice ? '' : gTextField(l)));
-    return '<section class="card" id="g-c-text"><div class="card__head"><h2 class="card__title">' + (voice ? '名稱' : '名稱與內容') + '</h2>' + (voice ? '<span class="card__meta">逐字稿在下面的「音檔與逐字稿」</span>' : '') + '</div><div id="g-langtabs">' + gLangTabs() + '</div><div class="card__body" role="tabpanel" aria-labelledby="tab-glang-' + l + '">' + body + '</div></section>';
+    const body = l === 'zh' ? name + (voice ? gDescField('zh') : gTextField('zh')) : gBilingual(l, 'name', gRef('名稱', d.name.zh) + (!voice ? gRef(txtLabel(), d.text.zh, true) : Store.descOf(d, 'zh') ? gRef('介紹文字', d.desc.zh, true) : ''), name + (voice ? gDescField(l) : gTextField(l)));
+    return '<section class="card" id="g-c-text"><div class="card__head"><h2 class="card__title">' + '名稱與介紹文字' + '</h2>' + (voice ? '<span class="card__meta">逐字稿在下面的「音檔與逐字稿」</span>' : '') + '</div><div id="g-langtabs">' + gLangTabs() + '</div><div class="card__body" role="tabpanel" aria-labelledby="tab-glang-' + l + '">' + body + '</div></section>';
   }
   /* 編號空著或重複時，直接給下一個可用的編號 */
   function noHint() {
@@ -536,10 +550,11 @@
   function gCardBasic() {
     const d = G.d, ro = gRO(), err = gErrors(), home = Store.guidePlace(G.ex), voice = d.kind === 'voice';
     return '<section class="card"><div class="card__head"><h2 class="card__title">基本資料</h2></div><div class="card__body">' +
-      '<div class="fieldrow">' + field('導覽類型', seg('g-kind', [['voice', '語音導覽', 'audio'], ['text', '文字導覽', 'text']], d.kind, { label: '導覽類型', bind: 'kind', disabled: ro }), {}) +
-      (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: gMoved() ? '展覽草稿已經把這一則移到「' + gMoved() + '」，展覽按「更新」後生效。在這裡改選別的單元，就以這裡為準。' : d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : '') + '</div>' +
-      (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
-        { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '') +
+      '<div class="field"><p class="field__label" id="g-kind-l">導覽類型<span class="field__req">選一種</span></p>' + UI.radios('g-kind', [['voice', '語音導覽', '有音檔。觀眾可以聽、看逐字稿，也可以另外填介紹文字。'], ['text', '文字導覽', '沒有音檔，觀眾只看文字和圖片。']], d.kind, { by: 'g-kind-l', bind: 'kind', disabled: ro }) + '</div>' +
+      ((unit, no) => (unit || no ? '<div class="fieldrow mt-4">' + unit + no + '</div>' : ''))(
+        (unitOpts().length > 1 ? field('所屬單元', select({ id: 'f-unit', value: Store.unitsOf(G.ex).some(u => u.id === d.unit) ? d.unit : '', bind: 'unit', disabled: ro, options: unitOpts() }), { id: 'f-unit', hint: gMoved() ? '展覽草稿已經把這一則移到「' + gMoved() + '」，展覽按「更新」後生效。在這裡改選別的單元，就以這裡為準。' : d.unit && !Store.unitLive(G.ex, d.unit) && Store.unitsOf(G.ex).some(u => u.id === d.unit) ? '這個單元還沒上線，展覽按「更新」後觀眾才看得到。' : '' }) : ''),
+        (voice ? field('三位數編號', input({ id: 'f-no', value: d.no, bind: 'no', cls: 'input--num', disabled: ro, error: err['f-no'], hint: 1, attrs: { inputmode: 'numeric', maxlength: 3, autocomplete: 'off' } }),
+          { id: 'f-no', req: '上架必填', error: err['f-no'], hint: noHint() }) : '')) +
       '<div class="fieldrow mt-4">' + field('樓層', select({ id: 'f-floor', value: d.floor, bind: 'floor', disabled: ro, options: [['', '跟著展覽（' + home.floor + '）'], ['1F', '1F'], ['2F', '2F'], ['4F', '4F']] }), { id: 'f-floor' }) +
       field('展區', input({ id: 'f-zone', value: d.zone, bind: 'zone', disabled: ro, hint: 1 }), { id: 'f-zone', hint: '留空就跟著展覽，現在是「' + esc(home.zone) + '」。位置不同才填，例如「走廊延伸展區」。' }) + '</div></div></section>';
   }
@@ -616,7 +631,7 @@
       const s = document.getElementById('g-errsum'); if (s) { s.scrollIntoView({ block: 'center' }); s.focus({ preventScroll: true }); }
       return false;
     }
-    const snap = Store.clone(d); if (snap.kind === 'text') snap.no = '';
+    const snap = Store.tidyDesc(Store.clone(d)); if (snap.kind === 'text') snap.no = '';
     const m = mode === 'draft' ? 'draft' : live ? 'update' : 'publish', wasNew = !G.id;
     const out = Store.saveGuide(G.id, G.ex, snap, m);
     const v = Store.curV(out);
@@ -649,9 +664,11 @@
     onField(path, v, el) {
       if (path === 'no') { const c = v.replace(/\D/g, '').slice(0, 3); if (c !== v) el.value = c; v = c; }
       setPath(G.d, path, v);
-      const m = /^(name|text)\.(en|ja|ko)$/.exec(path);
-      if (m) { const l = m[2], has = G.d.name[l].trim() || G.d.text[l].trim(); if (has && !G.d.tr[l]) G.d.tr[l] = { s: 'draft', src: Store.srcKey(G.d) }; if (!has) delete G.d.tr[l];
+      const m = /^(name|text|desc)\.(en|ja|ko)$/.exec(path);
+      if (m) { const l = m[2], has = Store.hasTr(G.d, l); if (has && !G.d.tr[l]) G.d.tr[l] = { s: 'draft', src: Store.srcKey(G.d) }; if (!has) delete G.d.tr[l];
         if (G.aiErr === l) { G.aiErr = ''; KIT.clearAiFail(); } }
+      /* 介紹文字跟著走：換成文字導覽時，原本的介紹文字就是內容，逐字稿先收著，換回來還在 */
+      if (path === 'kind' && Object.values(G.d.desc).some(x => x.trim())) { const t = G.d.text; G.d.text = G.d.desc; G.d.desc = t; }
       if (path === 'kind') { App.paint(true); gLive(); return; }
       gLive();
     },
@@ -675,13 +692,13 @@
       maint() { G.d.maint.on = !G.d.maint.on; App.paint(true); gLive(); const n = document.getElementById(G.d.maint.on ? 'f-maint-note' : 'f-maint'); if (n) n.focus(); },
       async ai(el) {
         const l = el.dataset.l, d = G.d, at = el.closest('#g-c-audio') ? 'audio' : 'name';
-        if (!d.name.zh.trim() && !d.text.zh.trim()) { UI.toast('先填繁體中文的名稱或內容，才有東西可以翻譯', { kind: 'error' }); return; }
-        if ((d.name[l] || '').trim() || (d.text[l] || '').trim()) { const ok = await UI.confirm({ title: '重新翻譯 ' + langName(l) + '？', ok: '重新翻譯', body: '<p>目前的 ' + langName(l) + ' 名稱與內容會被新的 AI 翻譯蓋掉。</p>' }); if (!ok) return; }
+        if (!Store.hasTr(d, 'zh')) { UI.toast('先填繁體中文的名稱或內容，才有東西可以翻譯', { kind: 'error' }); return; }
+        if (Store.hasTr(d, l)) { const ok = await UI.confirm({ title: '重新翻譯 ' + langName(l) + '？', ok: '重新翻譯', body: '<p>目前的 ' + langName(l) + ' 名稱與內容會被新的 AI 翻譯蓋掉。</p>' }); if (!ok) return; }
         G.ai = l; G.aiErr = ''; G.aiAt = at; App.paint(true); const me = G;
         setTimeout(() => {
           if (G !== me) return;
           const r = aiTranslate(d, l); G.ai = '';
-          if (r) { d.name[l] = r[0]; d.text[l] = r[1]; d.tr[l] = { s: 'ai', src: Store.srcKey(d) }; } else G.aiErr = l;
+          if (r) { d.name[l] = r[0]; d.text[l] = r[1]; if (d.kind === 'voice') d.desc[l] = r[2]; d.tr[l] = { s: 'ai', src: Store.srcKey(d) }; } else G.aiErr = l;
           if (App.ctx.id !== 'guide') return;
           App.paint(true); gLive(); const f = document.getElementById((at === 'name' && d.kind === 'voice' ? 'f-name-' : 'f-text-') + l); if (f) f.focus({ preventScroll: true });
           if (r) UI.toast('AI 已產生 ' + langName(l) + ' 草稿。看過、改好之後按「標為已審核」');
@@ -689,7 +706,7 @@
       },
       'tr-review'(el) {
         const l = el.dataset.l, d = G.d, stale = Store.trState(d, l) === 'stale';
-        if (!(d.text[l] || '').trim() && !(d.name[l] || '').trim()) return;
+        if (!Store.hasTr(d, l)) return;
         d.tr[l] = { s: 'reviewed', src: Store.srcKey(d) }; App.paint(true); gLive();
         UI.toast(langName(l) + ' ' + (stale ? '已標為更新完成' : '已標為已審核，前臺不再顯示「AI 翻譯」') + '，存檔後生效');
       },

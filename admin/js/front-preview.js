@@ -54,22 +54,24 @@
   /* s＝要顯示的版本，o＝示範資料原本的版本（後臺新增的沒有） */
   function guideItem(id, s, o) {
     const ch = (...k) => !o || k.some(f => !same(s[f], o[f])), S0 = window.Store;
-    if (o && !ch('name', 'text', 'tr', 'kind', 'no', 'floor', 'zone', 'img', 'more', 'audio', 'trackText', 'maint', 'pin')) return;
+    if (o && !ch('name', 'text', 'desc', 'tr', 'kind', 'no', 'floor', 'zone', 'img', 'more', 'audio', 'trackText', 'maint', 'pin')) return;
     if (!o) ITEMS[id] = { n: '', no: '', unit: '', d: 60, tonly: true, voice: false };
     const x = patch(id, {});
     if (ch('name')) x.n = esc(s.name.zh.trim() || '未命名的導覽內容');
-    if (ch('text')) x.txt = esc(s.text.zh);
+    /* 介紹＝另外寫的介紹文字，沒有就用逐字稿 */
+    const descNew = s.kind === 'voice' && ch('desc'), intro = l => (s.kind === 'voice' && S0.descOf(s, l)) || s.text[l];
+    if (ch('text', 'desc', 'kind')) x.txt = esc(intro('zh'));
     if (ch('no')) x.no = s.no || '';
     if (ch('floor')) x.fl = s.floor;
     if (ch('zone')) x.zone = esc(s.zone);
     if (ch('img', 'more')) { x.img = pic(s.img); x.imgs = [x.img].concat((s.more || []).filter(m => m.img).map(m => pic(m.img))); }
     if (ch('maint')) x.maint = s.maint.on ? esc(s.maint.note || '維護中') : undefined;
     if (ch('pin')) { setPin(id, s.pin); x.pinTBD = !s.pin || !!s.pin.tbd; }
-    if (ch('name', 'text', 'tr')) {
+    if (ch('name', 'text', 'desc', 'tr')) {
       /* 外文：有內容才蓋上；審核過的不標「AI 翻譯」，其餘照後臺的說明標示 */
       const old = x.i18n || {}, ok = {}; x.i18n = {};
       FOREIGN.forEach(l => {
-        const n = (s.name[l] || '').trim(), t = (s.text[l] || '').trim(); if (!n && !t) return;
+        const n = (s.name[l] || '').trim(), t = (intro(l) || '').trim(); if (!n && !t) return;
         x.i18n[l] = {}; if (n) x.i18n[l].n = esc(n); if (t) x.i18n[l].txt = esc(t);
         if (o && old[l] && old[l].tx && s.text[l] === o.text[l] && s.name[l] === o.name[l]) x.i18n[l].tx = old[l].tx;
         const st = S0.trState(s, l); ok[l] = st === 'reviewed' || (st === 'stale' && s.tr[l].s === 'reviewed');
@@ -83,13 +85,13 @@
       if (x.voice) { delete x.tonly; x.d = x.dur[x.tracks[0]] || 60; } else if (!x.sign) x.tonly = true;
     }
     if (!x.voice && !x.audio && !x.sign && ch('text', 'kind') || ch('kind', 'audio') && !x.voice && !x.sign) x.d = gDur(s.text.zh);
-    if (s.kind === 'voice' && ch('text', 'trackText', 'audio', 'kind')) {
+    if (s.kind === 'voice' && ch('text', 'desc', 'trackText', 'audio', 'kind')) {
       /* 逐字稿：後臺填什麼就顯示什麼。沒改過的音軌留著原本的 */
       const T = Object.assign({}, x.txT);
       Object.keys(TRK).forEach(k => {
         const ui = k === 'zh' || FOREIGN.includes(k), now = ui ? s.text[k] : s.trackText[k], was = o && (ui ? o.text[k] : o.trackText[k]);
         if (!s.audio[k]) { delete T[TRK[k]]; return; }
-        if (o && same(now, was) && same(o.audio[k] && 1, 1) && o.kind === s.kind) return;
+        if (o && same(now, was) && same(o.audio[k] && 1, 1) && o.kind === s.kind && (!descNew || T[TRK[k]] || (x.i18n && x.i18n[k] && x.i18n[k].tx))) return;
         T[TRK[k]] = (now || '').trim() ? lines(now) : ['（這個語言還沒有逐字稿）'];
       });
       x.txT = T;
