@@ -276,6 +276,32 @@
       img.src = url;
     });
   }
+  /* 平面圖：PNG、JPG、SVG。SVG 只當成圖片讀進來、轉存成 PNG，原始檔不留，裡面的程式碼與外部連結都不會執行；
+     太大的圖縮到長邊 2400。回傳 {name,size,type,w,h,file} */
+  async function readPlan(file) {
+    const svg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name), MAX = 2400;
+    if (!svg && !/^image\/(png|jpeg)$/.test(file.type)) throw new Error('請選 PNG、JPG 或 SVG 檔');
+    if (file.size > 10 * 1048576) throw new Error('圖檔超過 10 MB，請壓縮後再上傳');
+    const bad = new Error('這張圖打不開，請換一個檔案'), temp = [];
+    try {
+      let url, w = 0, h = 0;
+      if (svg) {
+        const root = new DOMParser().parseFromString(await file.text(), 'image/svg+xml').documentElement;
+        if (root.nodeName !== 'svg') throw bad;
+        const box = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number), num = a => (/^\s*[\d.]+(px)?\s*$/.test(root.getAttribute(a) || '') ? parseFloat(root.getAttribute(a)) : 0);
+        if (box.length === 4 && box[2] > 0 && box[3] > 0) { w = box[2]; h = box[3]; } else { w = num('width'); h = num('height'); if (w && h) root.setAttribute('viewBox', '0 0 ' + w + ' ' + h); }
+        if (!(w > 0 && h > 0)) throw new Error('這個 SVG 沒有寫尺寸，請重新匯出，或改用 PNG');
+        const k = MAX / Math.max(w, h); w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+        root.setAttribute('width', w); root.setAttribute('height', h);
+        url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(root));
+      } else { url = URL.createObjectURL(file); temp.push(url); }
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(bad); i.src = url; });
+      if (!svg) { w = img.naturalWidth; h = img.naturalHeight; const k = Math.min(1, MAX / Math.max(w, h)); if (k === 1) return { name: file.name, size: file.size, type: file.type, w, h, file }; w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k)); }
+      const c = document.createElement('canvas'), type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'; c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const out = await new Promise((ok, no) => { try { c.toBlob(b => (b ? ok(b) : no(bad)), type, 0.9); } catch (e) { no(new Error('這個 SVG 用了不支援的內容，請改用 PNG')); } });
+      return { name: file.name, size: file.size, type, w, h, file: out };
+    } finally { temp.forEach(u => URL.revokeObjectURL(u)); }
+  }
   /* 音檔：回傳 {name,size,type,dur,url,file}；原檔交給 Store 存進 IndexedDB，重新整理後還能試聽 */
   function readAudio(file) {
     return new Promise((res, rej) => {
@@ -317,6 +343,8 @@
   /* ---------- 地圖選點 ----------
      o：title、maps（{樓層:{src,w,h,name}}）、floors、value（{floor,x,y}｜null）、others（[{floor,x,y,tbd}]）、defaultFloor、readonly
      回傳 Promise：{floor,x,y}＝套用；null＝清除；undefined＝取消 */
+  /* 疊在底圖上的圖層（展櫃平面圖），座標＝底圖像素 */
+  const overSvg = (m, s) => (s ? '<svg class="mapsvg" viewBox="0 0 ' + m.w + ' ' + m.h + '" aria-hidden="true" focusable="false">' + s + '</svg>' : '');
   function mapPicker(o) {
     return new Promise(res => {
       let val = o.value ? { floor: o.value.floor, x: o.value.x, y: o.value.y } : null;
@@ -325,7 +353,7 @@
       const pct = (v, total) => (v / total * 100).toFixed(3);
       const stageHTML = () => {
         const m = o.maps[floor], here = val && val.floor === floor;
-        return '<img src="' + m.src + '" alt="' + esc(m.name) + ' 平面圖" width="' + m.w + '" height="' + m.h + '">' +
+        return '<img src="' + m.src + '" alt="' + esc(m.name) + ' 平面圖" width="' + m.w + '" height="' + m.h + '">' + overSvg(m, o.over && o.over(floor)) +
           o.others.filter(p => p.floor === floor).map(p => '<i class="pin pin--other' + (p.tbd ? ' pin--tbd' : '') + '" style="--x:' + pct(p.x, m.w) + ';--y:' + pct(p.y, m.h) + '"></i>').join('') +
           (here ? '<button type="button" class="pin pin--current" style="--x:' + pct(val.x, m.w) + ';--y:' + pct(val.y, m.h) + '" aria-label="目前位置，' + floor + '，X ' + Math.round(val.x) + '，Y ' + Math.round(val.y) + '。用方向鍵移動"' + (o.readonly ? ' disabled' : '') + '>' + icon('pin') + '</button>' : '');
       };
@@ -383,19 +411,93 @@
     });
   }
   /* 小地圖（唯讀，顯示目前位置） */
-  function miniMap(map, p) {
-    return '<div class="minimap__view"><img src="' + map.src + '" alt="' + esc(map.name) + ' 平面圖，圓點是目前位置" width="' + map.w + '" height="' + map.h + '"><i class="pin pin--current" style="--x:' + (p.x / map.w * 100).toFixed(3) + ';--y:' + (p.y / map.h * 100).toFixed(3) + '"></i></div>';
+  function miniMap(map, p, over) {
+    return '<div class="minimap__view"><img src="' + map.src + '" alt="' + esc(map.name) + ' 平面圖，圓點是目前位置" width="' + map.w + '" height="' + map.h + '">' + overSvg(map, over) + '<i class="pin pin--current" style="--x:' + (p.x / map.w * 100).toFixed(3) + ';--y:' + (p.y / map.h * 100).toFixed(3) + '"></i></div>';
+  }
+
+  /* 對齊平面圖：把圖疊在底圖的展室上，移動、縮放、旋轉。o：title, map, area（展室範圍 points）, src, img:{w,h}, value:{x,y,w,rot}, home（放回展室的位置）, others:[{x,y}], note, readonly
+     回傳 Promise<{x,y,w,rot}｜undefined（取消）> */
+  function planAligner(o) {
+    return new Promise(res => {
+      const m = o.map, ratio = o.img.h / o.img.w, val = Object.assign({}, o.value), ZOOMS = [1, 1.5, 2, 3, 4], R1 = v => Math.round(v * 10) / 10;
+      let zoom = 2, result;
+      const lim = (v, a, b) => Math.max(a, Math.min(b, v)), F = [['x', '中心 X', 0, m.w], ['y', '中心 Y', 0, m.h], ['w', '寬度', 20, m.w * 2], ['rot', '角度', 0, 360]];
+      const set = v => { Object.assign(val, v); val.x = R1(lim(val.x, 0, m.w)); val.y = R1(lim(val.y, 0, m.h)); val.w = R1(lim(val.w, 20, m.w * 2)); val.rot = R1(((val.rot % 360) + 360) % 360) % 360; };
+      const ro = o.readonly, say = () => '中心（' + Math.round(val.x) + ', ' + Math.round(val.y) + '），寬 ' + Math.round(val.w) + '，' + val.rot + ' 度';
+      const body = '<div class="mappick"><div class="mappick__bar"><span class="small muted">' + esc(m.name) + '・虛線是展室範圍</span><span class="grow"></span>' +
+        btn('縮小地圖', { sm: true, icon: 'minus', iconOnly: true, act: 'pa-out' }) + '<span class="small muted nowrap" id="pa-zoom">200%</span>' + btn('放大地圖', { sm: true, icon: 'plus', iconOnly: true, act: 'pa-in' }) + '</div>' +
+        '<div class="mappick__view"><div class="mappick__stage planstage" id="pa-stage"><img src="' + esc(m.src) + '" alt="' + esc(m.name) + ' 平面圖" width="' + m.w + '" height="' + m.h + '"><svg class="plansvg" viewBox="0 0 ' + m.w + ' ' + m.h + '"></svg></div></div>' +
+        '<div class="mappick__side"><p class="strong" id="pa-now" role="status"></p><div class="fieldrow">' + F.slice(0, 2).map(fd).join('') + '</div><div class="fieldrow">' + F.slice(2).map(fd).join('') + '</div>' +
+        (ro ? '' : '<div class="row">' + btn('轉 90 度', { sm: true, icon: 'refresh', act: 'pa-turn' }) + btn('放回展室', { sm: true, act: 'pa-home' }) + '</div><ul class="mappick__help"><li><b>拖曳圖</b><span>移動位置</span></li><li><b>拖曳角落</b><span>放大、縮小</span></li><li><b>拖曳上方圓點</b><span>旋轉</span></li><li><b>方向鍵</b><span>移動 1，按住 Shift 移動 10</span></li><li><b>＋ －</b><span>放大、縮小</span></li><li><b>[ ]</b><span>旋轉 1 度，按住 Shift 轉 15 度</span></li></ul>') +
+        '<p class="small muted">' + esc(o.note || '') + '</p></div></div>';
+      function fd(f) { return field(f[1], input({ id: 'pa-' + f[0], type: 'number', value: val[f[0]], disabled: ro, attrs: { min: f[2], max: f[3], step: 'any', inputmode: 'decimal' } }), { id: 'pa-' + f[0] }); }
+      const ctl = dialog({ title: o.title, size: 'xl', lock: true, body, foot: '<span class="grow"></span>' + (ro ? '' : '<span class="dialog__note">套用後還要存檔</span>') + btn(ro ? '關閉' : '取消', { act: 'dlg-close' }) + (ro ? '' : btn('套用', { variant: 'primary', act: 'pa-ok' })),
+        onAct(a, el, c) {
+          if (a === 'pa-ok') { result = Object.assign({}, val); c.close(); }
+          if (a === 'pa-turn') { set({ rot: val.rot + 90 }); paint(); }
+          if (a === 'pa-home') { set(o.home); paint(); }
+          if (a === 'pa-in' || a === 'pa-out') { const z = ZOOMS[ZOOMS.indexOf(zoom) + (a === 'pa-in' ? 1 : -1)]; if (z) { zoom = z; fit(true); } }
+        }, onClose() { res(result); } });
+      const $ = s => ctl.root.querySelector(s), stage = $('#pa-stage'), view = stage.parentNode, svg = stage.querySelector('svg');
+      const px = () => m.w / (stage.clientWidth || m.w);   /* 畫面 1px 等於底圖幾個像素；把手大小不跟著地圖放大 */
+      svg.innerHTML = '<g class="plansvg__box"' + (ro ? '' : ' tabindex="0" role="group"') + '><image href="' + esc(o.src) + '" preserveAspectRatio="none"/><rect class="plansvg__edge"/>' + (ro ? '' : '<line/><circle class="plansvg__h" data-h="rot"/>' + [0, 1, 2, 3].map(() => '<circle class="plansvg__h" data-h="size"/>').join('')) + '</g>' +
+        (o.area ? '<polygon class="plansvg__room" points="' + esc(o.area) + '"/>' : '') + (o.others || []).map(p => '<circle class="plansvg__pin" cx="' + p.x + '" cy="' + p.y + '"/>').join('');
+      const box = svg.querySelector('.plansvg__box');
+      const at = (el, o2) => Object.keys(o2).forEach(k => el.setAttribute(k, o2[k]));
+      function paint(skip) {
+        const h = val.w * ratio, x = val.x - val.w / 2, y = val.y - h / 2, u = px(), rc = { x, y, width: val.w, height: h };
+        at(box, { transform: 'rotate(' + val.rot + ' ' + val.x + ' ' + val.y + ')' }); at(box.querySelector('image'), rc); at(box.querySelector('rect'), rc);
+        if (!ro) {
+          box.setAttribute('aria-label', '平面圖，' + say() + '。用方向鍵移動，加減號縮放，中括號旋轉');
+          at(box.querySelector('line'), { x1: val.x, x2: val.x, y1: y, y2: y - 28 * u }); at(box.querySelector('[data-h=rot]'), { cx: val.x, cy: y - 28 * u, r: 8 * u });
+          box.querySelectorAll('[data-h=size]').forEach((c, i) => at(c, { cx: i % 2 ? x + val.w : x, cy: i > 1 ? y + h : y, r: 8 * u }));
+        }
+        svg.querySelectorAll('.plansvg__pin').forEach(c => c.setAttribute('r', 5 * u));
+        $('#pa-now').textContent = say(); F.forEach(f => { if (f[0] !== skip) $('#pa-' + f[0]).value = val[f[0]]; });
+      }
+      function fit(keep) {
+        const cx = keep ? (view.scrollLeft + view.clientWidth / 2) / stage.clientWidth : val.x / m.w, cy = keep ? (view.scrollTop + view.clientHeight / 2) / stage.clientHeight : val.y / m.h;
+        stage.style.width = Math.floor(Math.min(view.clientWidth, view.clientHeight * m.w / m.h) * zoom) + 'px'; $('#pa-zoom').textContent = Math.round(zoom * 100) + '%';
+        view.scrollLeft = cx * stage.clientWidth - view.clientWidth / 2; view.scrollTop = cy * stage.clientHeight - view.clientHeight / 2; paint();
+      }
+      fit(); if (ro) return;
+      box.focus({ preventScroll: true });
+      const pos = e => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * m.w, y: (e.clientY - r.top) / r.height * m.h }; };
+      const dist = p => Math.hypot(p.x - val.x, p.y - val.y), ang = p => Math.atan2(p.y - val.y, p.x - val.x) * 180 / Math.PI;
+      let drag = null;
+      svg.addEventListener('pointerdown', e => {
+        if (e.button || !e.target.closest('.plansvg__box')) return;
+        const p = pos(e); drag = { h: e.target.dataset.h || 'move', p, v: Object.assign({}, val), d: dist(p), a: ang(p) }; svg.setPointerCapture(e.pointerId); e.preventDefault(); box.focus({ preventScroll: true });
+      });
+      svg.addEventListener('pointermove', e => {
+        if (!drag) return; const p = pos(e), v = drag.v;
+        if (drag.h === 'move') set({ x: v.x + p.x - drag.p.x, y: v.y + p.y - drag.p.y });
+        else if (drag.h === 'size') set({ w: v.w * dist(p) / (drag.d || 1) });
+        else { let r = v.rot + ang(p) - drag.a; const q = Math.round(r / 90) * 90; if (Math.abs(r - q) < 2) r = q; set({ rot: r }); }   /* 接近直角時自動對正 */
+        paint();
+      });
+      const end = () => { drag = null; }; svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+      box.addEventListener('keydown', e => {
+        const s = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key], t = e.shiftKey ? 15 : 1; if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (mv) set({ x: val.x + mv[0], y: val.y + mv[1] });
+        else if (e.key === '+' || e.key === '=') set({ w: val.w * 1.01 }); else if (e.key === '-' || e.key === '_') set({ w: val.w / 1.01 });
+        else if (e.key === ']' || e.key === '}') set({ rot: val.rot + t }); else if (e.key === '[' || e.key === '{') set({ rot: val.rot - t }); else return;
+        e.preventDefault(); paint();
+      });
+      ctl.root.addEventListener('input', e => { const f = F.find(x => 'pa-' + x[0] === e.target.id); if (!f || e.target.value === '' || !isFinite(+e.target.value)) return; set({ [f[0]]: +e.target.value }); paint(f[0]); });
+      ctl.root.addEventListener('change', e => { if (/^pa-(x|y|w|rot)$/.test(e.target.id)) paint(); });
+    });
   }
 
   /* 總覽地圖：一層樓上所有的位置。pins：[{id,x,y,kind(guide|sign|stop|place),tbd,label}]；sel：選取中的 id；act：點圓點的動作
      edit：{name, at:{x,y}｜null}＝這張圖可以直接放位置，at 是目前位置（可拖曳的大圓點）
-     shapes：[{points|x,y}] 疊在圖上的範圍或點（SVG，座標＝底圖像素） */
+     shapes：[{points|x,y}] 疊在圖上的範圍或點；over：疊在底圖上的圖層（SVG，座標＝底圖像素） */
   function mapView(map, pins, o) {
     o = o || {};
     const pct = (v, t) => (v / t * 100).toFixed(3);
     const svg = o.shapes && o.shapes.length ? '<svg class="mapsvg" viewBox="0 0 ' + map.w + ' ' + map.h + '" aria-hidden="true" focusable="false">' + o.shapes.map(sh => sh.points ? '<polygon class="mapsvg__area" points="' + esc(sh.points) + '"/>' : '<circle class="mapsvg__dot" cx="' + sh.x + '" cy="' + sh.y + '" r="14"/>').join('') + '</svg>' : '';
     const e = o.edit, cur = e && e.at ? '<button type="button" class="pin pin--current" style="--x:' + pct(e.at.x, map.w) + ';--y:' + pct(e.at.y, map.h) + '" aria-label="' + esc(e.name) + ' 的位置，X ' + Math.round(e.at.x) + '，Y ' + Math.round(e.at.y) + '。用方向鍵移動">' + icon('pin') + '</button>' : '';
-    return '<div class="mapview' + (e ? ' is-edit' : '') + '"><img src="' + esc(map.src) + '" alt="' + esc(map.name) + ' 平面圖' + (o.alt ? '，' + esc(o.alt) : '') + '" width="' + map.w + '" height="' + map.h + '">' + svg +
+    return '<div class="mapview' + (e ? ' is-edit' : '') + '"><img src="' + esc(map.src) + '" alt="' + esc(map.name) + ' 平面圖' + (o.alt ? '，' + esc(o.alt) : '') + '" width="' + map.w + '" height="' + map.h + '">' + overSvg(map, o.over) + svg +
       pins.map(p => { const cls = 'mpin mpin--' + (p.kind || 'guide') + (p.tbd ? ' mpin--tbd' : '') + (p.id === o.sel ? ' is-on' : ''), pos = ' style="--x:' + pct(p.x, map.w) + ';--y:' + pct(p.y, map.h) + '"';
         return o.act ? '<button type="button" class="' + cls + '"' + pos + ' data-act="' + o.act + '" data-id="' + esc(p.id) + '" aria-label="' + esc(p.label) + (p.tbd ? '，位置待確認' : '') + '" title="' + esc(p.label) + '"' + (p.id === o.sel ? ' aria-current="true"' : '') + '></button>' : '<i class="' + cls + '"' + pos + ' title="' + esc(p.label) + '"></i>'; }).join('') + cur + '</div>';
   }
@@ -452,5 +554,5 @@
 
   window.UI = { announce, esc, icon, fmtSize, fmtDur, fmtTime, fmtShort, btn, tag, field, input, pwField, pwToggle, textarea, select, toggle, check, seg, chip, search, tabs, crumb, empty, notice, feed, checklist, fileRow, filePick,
     download, downloadCsv, parseCsv, fmtN, stat, colChart, barList, stars,
-    dialog, closeAll, confirm, toast, readImage, readAudio, readVideo, toggleAudio, stopAudio, mapPicker, miniMap, mapView, legend, openCount: () => stack.length };
+    dialog, closeAll, confirm, toast, readImage, readPlan, readAudio, readVideo, toggleAudio, stopAudio, mapPicker, planAligner, miniMap, mapView, legend, openCount: () => stack.length };
 })();

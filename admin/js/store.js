@@ -484,6 +484,18 @@
   const DOCS = { i18n: '介面語言與翻譯', privacy: '隱私權政策與個資聲明', home: '首頁管理', hours: '開放時間與休館日', pre: '參觀前先聽', events: '今日活動', faq: '常見問題', floors: '樓層底圖與展室', places: '設施點位', paths: '路徑', site: '園區與離館交通', signs: '手語影片順序', routes: '主題路線順序' };
   const doc = k => state.docs[k];
   const docLive = k => liveSnap(state.docs[k]) || cur(state.docs[k]);
+  /* 特展室的展櫃平面圖：null｜{builtin,name}（前臺原本畫好的）｜{mid,name,size,w,h,at:{x,y,w,rot}}。
+     at 是圖在 4F 底圖上的中心點、寬度（底圖像素）與順時針角度；高度照圖檔比例。只記了檔名、沒有圖的舊資料當成沒換過 */
+  function planOf(rooms, k) {
+    const p = rooms && rooms[k] && rooms[k].plan; if (!p) return null;
+    if (p.mid && p.at) return p;
+    return k === 'zj' ? { builtin: true, name: state.docs.floors.versions[0].snap.rooms.zj.plan.name } : null;
+  }
+  function planSvg(rooms, k) {
+    const p = planOf(rooms, k); if (!p) return ''; if (p.builtin) return window.SEED.zjPlan;
+    const src = fileSrc(p), h = p.at.w * p.h / p.w; if (!src) return '';
+    return '<image href="' + src + '" x="' + (p.at.x - p.at.w / 2) + '" y="' + (p.at.y - h / 2) + '" width="' + p.at.w + '" height="' + h + '" preserveAspectRatio="none" transform="rotate(' + p.at.rot + ' ' + p.at.x + ' ' + p.at.y + ')"/>';
+  }
   function applyLive(k) { if (k === 'floors') { const m = liveSnap(state.docs.floors).maps; Object.keys(state.maps).forEach(f => { if (m[f]) state.maps[f] = { src: m[f].src, w: m[f].w, h: m[f].h, name: m[f].name }; }); } }
   function saveDoc(k, snap, mode, diff) {
     const rec = doc(k), action = mode === 'publish' ? '上架' : mode === 'update' ? '更新' : '存草稿', ch = diff(mode === 'draft' ? cur(rec) : lastLiveSnap(rec) || cur(rec), snap), n = pushVersion(rec, snap, action);
@@ -738,7 +750,7 @@
     guide, guidesOf, guideName, blankGuide, findNo, nextFreeNo, saveGuide, bulkGuides, exStructure, trMemory, unpublishGuide, restoreGuide, deleteGuide, moveGuide, diffGuide,
     trState, pin, setPin, savePin, pinTbd, pinWait, cleanPin, pinText, allPins, guideIssues, guideChecks,
     COLL, item, itemsOf, itemName, saveItem, unpublishItem, restoreItem, deleteItem,
-    DOCS, doc, docLive, saveDoc, restoreDoc,
+    planOf, planSvg, DOCS, doc, docLive, saveDoc, restoreDoc,
     stop, routesOfStop, saveStop, FRONT_URL, syncFeed, fileLabel, log: (a, t, id, n, c) => { log(a, t, id, n, c); commit(); },
     setUi(k, v) { state.ui[k] = v; persist(); },
     A, login, logout, setNet, lockLeft, ipNow, pwProblem, addUser, updateUser, setUserActive, resetPw, unlockUser, setSecurity, exNames,

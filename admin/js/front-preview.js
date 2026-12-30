@@ -2,7 +2,7 @@
    只有網址帶 ?pv=live（已上線）或 ?pv=draft（草稿）時，前臺才會載入這支程式；直接打開前臺完全不會用到。
    資料直接讀後臺存在同一個瀏覽器裡的內容（store.js），看得到什麼照後臺登入的身分判斷，改網址參數不會多看到東西。
    原則：後臺沒改過的欄位，前臺維持原本的資料；只有改過、新增、下架的才蓋上去。
-   沒有連動的：樓層底圖、設施、路徑、園區、翻譯、隱私權（後臺預覽會寫明）。 */
+   沒有連動的：樓層底圖、展室名稱與範圍、設施、路徑、園區、翻譯、隱私權（後臺預覽會寫明）。 */
 (function () {
   'use strict';
   const MODE = new URLSearchParams(location.search).get('pv') === 'draft' ? 'draft' : 'live';
@@ -31,7 +31,7 @@
     base = { items: Object.assign({}, ITEMS), ex: Object.fromEntries(Object.keys(EXHIBITIONS).map(k => [k, own(EXHIBITIONS[k])])), exKeys: Object.keys(EXHIBITIONS),
       rt: Object.fromEntries(Object.keys(ROUTES).map(k => [k, own(ROUTES[k])])), pins: JSON.parse(JSON.stringify(PINS)), units: PERM_UNITS.slice(), homeRt: HOME_RT.slice(),
       themes: THEMES.slice(), rooms: Object.keys(ROOMS4), exLines: window.exLines, goSign: window.goSign, scrHome: window.scrHome, exVoice: window.exVoice, scrEx: window.scrEx, landing: SCREENS.landing,
-      faq: FAQ_QA.slice(), evGo: Object.assign({}, EV_GO), goEv: window.evGo, evSheet: window.eventSheet, holiday: window.isHoliday, summer: window.isSummer, leave: window.leaveFrom };
+      faq: FAQ_QA.slice(), evGo: Object.assign({}, EV_GO), goEv: window.evGo, evSheet: window.eventSheet, holiday: window.isHoliday, summer: window.isSummer, leave: window.leaveFrom, plan: window.planSvg };
   }
   function restore() {
     Object.keys(ITEMS).forEach(k => { if (!base.items[k]) delete ITEMS[k]; }); Object.assign(ITEMS, base.items);
@@ -215,6 +215,16 @@
     window.leaveFrom = s.leaveMin === o.leaveMin ? base.leave : () => hm('17:00') - s.leaveMin;
   }
 
+  /* ---------- 特展室的展櫃平面圖 ---------- */
+  /* 沒換過就用前臺原本畫的；只看單一展覽時，其他展室的圖跟原本一樣轉成灰色 */
+  function buildPlans(okEx) {
+    const [s] = docOf('floors'), St = window.Store;
+    window.planSvg = exG => Object.keys(s.rooms).map(k => {
+      const p = okEx[k] ? St.planOf(s.rooms, k) : null; if (!p) return ''; if (p.builtin) return base.plan(exG);
+      const g = St.planSvg(s.rooms, k); return g && exG && exG.k !== k ? '<g filter="url(#' + exG.id + 'g)" opacity=".85">' + g + '</g>' : g;
+    }).join('');
+  }
+
   /* ---------- 今日活動 ---------- */
   /* 活動與場次是官網帶入的固定資料；後臺能改的是「帶我去」要到哪個點位。前臺沒有的點位（後臺新增的設施）不放按鈕 */
   function buildEvents() {
@@ -310,7 +320,7 @@
     const { okEx, shown } = buildExhibits();
     buildSigns(okEx, shown);
     buildRoutes(shown);
-    buildHours(); buildEvents(); buildPre(); buildFaq();
+    buildHours(); buildPlans(okEx); buildEvents(); buildPre(); buildFaq();
     homeSnap = St.viewSnap(St.doc('home'), '', MODE); homeSeed = St.doc('home').versions[0].snap;
     /* 手語線照後臺的手語影片清單，每檔展覽都一樣 */
     window.exLines = k => { if (/^demo/.test(k)) return base.exLines(k); const L = base.exLines(k).filter(l => l.key !== 'sign'), l = signs[k]; if (l && l.length && okEx[k] && S.lang === 'zh') L.push({ key: 'sign', kind: 'sign', ids: l }); return L; };
