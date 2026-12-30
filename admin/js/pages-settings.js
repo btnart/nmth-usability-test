@@ -290,31 +290,80 @@
      ===================================================================== */
   const AI = Form(() => st().conf.ai);
   const SRC = [['exhibits', '展覽介紹'], ['guides', '導覽內容（文字稿）'], ['faq', '常見問題'], ['visit', '參觀資訊（開放時間、設施、交通）'], ['routes', '主題路線']];
+  /* 補充資料：上傳就生效，和「儲存設定」分開 */
+  const DOC_MAX = 20, DOC_ACCEPT = '.pdf,.docx,.txt', DOC_HINT = 'PDF、Word（.docx）或 TXT，20 MB 以內。掃描成圖片的 PDF 讀不到文字。';
+  const docBad = f => (!/\.(pdf|docx|txt)$/i.test(f.name) ? '只能上傳 PDF、Word（.docx）或 TXT，請換一個檔案。' : f.size > DOC_MAX * 1048576 ? '檔案超過 ' + DOC_MAX + ' MB，請分成幾個檔案再上傳。' : !f.size ? '這個檔案是空的，請換一個檔案。' : '');
+  const DOC = { err: '', timer: {} };
+  const docScopes = cur => [['all', '全館：首頁和每一檔開放的展覽']].concat(st().exhibits.filter(e => e.status === 'published' || e.id === cur).sort((x, y) => x.order - y.order).map(e => [e.id, '只在「' + e.feed.name + '」']));
+  function docWait() { st().conf.aiDocs.filter(d => d.status === 'busy' && !DOC.timer[d.id]).forEach(d => { DOC.timer[d.id] = setTimeout(() => { delete DOC.timer[d.id]; const x = Store.aiDoc(d.id); if (!x) return; Store.aiDocReady(d.id); docPaint(); if (App.ctx.id === 'ai') UI.toast('「' + x.name + '」整理好了' + (x.on ? '，AI 可以用來回答' : '')); }, 1800); }); }
+  /* 只重畫這一塊，正在改的設定和游標不受影響 */
+  function docPaint() { const el = document.getElementById('ai-docs'); if (!el || App.ctx.id !== 'ai') return; const f = document.activeElement, k = el.contains(f) && f.id; el.innerHTML = docBody(); if (k && document.getElementById(k)) document.getElementById(k).focus(); }
+  function docBody() {
+    const ro = !Store.can('edit'), list = st().conf.aiDocs;
+    return (DOC.err ? '<div class="card__body">' + UI.notice({ kind: 'error', text: DOC.err }) + '</div>' : '') + (list.length ? '<div class="tablewrap"><table class="table"><thead><tr><th class="table__grow">名稱</th><th class="table__grow--min">用在哪裡</th><th>狀態</th><th>更新</th><th>給 AI 使用</th>' + (ro ? '' : '<th><span class="sr-only">操作</span></th>') + '</tr></thead><tbody>' +
+      list.map(d => '<tr><td><span class="table__name">' + esc(d.name) + '</span><div class="table__sub">' + esc(d.file.name) + '・' + UI.fmtSize(d.file.size) + '</div></td><td>' + esc(Store.scopeName(d.scope)) + (d.scope !== 'all' && !st().conf.ai.exhibits[d.scope] ? '<div class="table__sub">這檔展覽還沒開放問答</div>' : '') + '</td><td class="nowrap">' +
+        (d.status === 'busy' ? tag('整理中', 'brand') : d.on ? tag('可以使用', 'ok') : tag('已停用')) + '</td><td class="nowrap">' + UI.fmtShort(d.at) + '<div class="table__sub">' + esc(d.by) + '</div></td><td class="nowrap">' + toggle(d.on ? '開啟' : '關閉', d.on, { id: 'ad-on-' + d.id, act: 'ad-on', data: { id: d.id }, disabled: ro }).replace('role="switch"', 'role="switch" aria-label="給 AI 使用：' + esc(d.name) + '"') + '</td>' +
+        (ro ? '' : '<td class="table__act">' + btn('編輯', { variant: 'ghost', sm: true, icon: 'edit', act: 'ad-edit', data: { id: d.id }, attrs: { id: 'ad-e-' + d.id, 'aria-label': '編輯 ' + d.name } }) + btn('刪除 ' + d.name, { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'ad-del', data: { id: d.id } }) + '</td>') + '</tr>').join('') + '</tbody></table></div>'
+      : '<div class="card__body">' + UI.empty({ sm: true, icon: 'file', title: '還沒有補充資料', desc: '後臺內容沒寫到、但觀眾常問的，可以放在這裡，例如展覽手冊、導覽員問答集。' }) + '</div>');
+  }
+  /* 新增：先選檔再填；編輯：可以順便換檔 */
+  function docDialog(d, file) {
+    let nf = file || null, v = { name: d ? d.name : file.name.replace(/\.[^.]+$/, '').slice(0, 60), scope: d ? d.scope : 'all' }, err = {};
+    const body = () => UI.fileRow({ icon: 'file', title: nf ? nf.name : d.file.name, file: { name: nf && d ? '新檔案' : '檔案', size: (nf || d.file).size }, error: err.file, actions: UI.filePick('換檔案', { sm: true, accept: DOC_ACCEPT, act: 'ad-swap' }) }) +
+      '<p class="field__hint">' + DOC_HINT + '</p><div class="mt-4">' + field('名稱', input({ id: 'ad-n', value: v.name, error: err.name, hint: 1, attrs: { 'data-autofocus': true, maxlength: 60 } }), { id: 'ad-n', req: '必填', error: err.name, hint: 'AI 用到這份資料時，回答下方會用這個名稱標出處，觀眾看得到。' }) + '</div><div class="mt-4">' +
+      field('用在哪裡', select({ id: 'ad-s', value: v.scope, options: docScopes(v.scope) }), { id: 'ad-s' }) + '</div><div class="mt-4">' +
+      UI.notice({ kind: 'warn', text: 'AI 會把內容講給觀眾聽。不要上傳內部文件、個人資料，或沒有取得授權的內容。' }) + '</div>';
+    UI.dialog({ title: d ? '編輯補充資料' : '上傳補充資料', size: 'md', lock: true, body: body(), foot: btn('取消', { act: 'dlg-close' }) + btn(d ? '儲存' : '上傳', { variant: 'primary', act: 'ok' }),
+      onMount(root, c) {
+        const read = () => { v.name = root.querySelector('#ad-n').value; v.scope = root.querySelector('#ad-s').value; };
+        c.read = read;
+        root.addEventListener('change', e => { if (!e.target.dataset.file) return; e.stopPropagation(); const f = e.target.files[0]; if (!f) return; read(); err = { file: docBad(f) }; if (!err.file) nf = f; c.setBody(body()); root.querySelector('[data-file]').focus(); });
+      },
+      onAct(a, el, c) {
+        if (a !== 'ok') return; c.read(); v.name = v.name.trim(); err = { name: v.name ? '' : '請填寫名稱' };
+        if (err.name) { c.setBody(body()); c.root.querySelector('#ad-n').focus(); return; }
+        const m = nf ? { name: nf.name, size: nf.size, mid: Store.addMedia({ name: nf.name, size: nf.size }, null, nf) } : null; let id = d && d.id, done = true;
+        if (d) done = Store.editAiDoc(d.id, Object.assign({ name: v.name, scope: v.scope }, m ? { file: m } : {})); else id = Store.addAiDoc(v.name, v.scope, m).id;
+        DOC.err = ''; c.close(); docWait(); docPaint(); const e = document.getElementById('ad-e-' + id); if (e) e.focus();
+        if (done) UI.toast(m ? '已上傳，正在整理內容' : '補充資料已更新');
+      } });
+  }
   const hasVoice = ex => Store.guidesOf(ex).some(g => g.status === 'published' && Store.cur(g).kind === 'voice');
   App.page('ai', {
     route: /^ai$/, nav: 'ai',
-    enter() { AI.init(); }, dirty: AI.dirty, leave: AI.leave,
+    enter() { AI.init(); DOC.err = ''; docWait(); }, dirty: AI.dirty, leave: AI.leave,
     preview: () => ({ label: '首頁' }),
     render() {
       const ro = !Store.can('edit'), a = AI.d, off = !a.on;
       const exs = st().exhibits.filter(e => e.status === 'published').sort((x, y) => x.order - y.order);
       return '<div class="page">' + listHead('AI 知識庫', 'AI 知識庫設定', ro ? '' : AI.actions()) + roNote() +
-        '<section class="card"><div class="card__head"><h2 class="card__title">AI 導覽問答</h2><span class="card__grow"></span>' + toggle(a.on ? '開啟' : '關閉', a.on, { id: 'ai-on', act: 'ai-on', disabled: ro }) + '</div><div class="card__body"><p class="small muted">' + (a.on ? '觀眾在開放的展覽頁可以用文字問問題，AI 只從下面勾選的資料回答。' : '關閉後，前臺不會出現問答入口。') + '</p></div></section>' +
+        '<section class="card"><div class="card__head"><h2 class="card__title">AI 導覽問答</h2><span class="card__grow"></span>' + toggle(a.on ? '開啟' : '關閉', a.on, { id: 'ai-on', act: 'ai-on', disabled: ro }) + '</div><div class="card__body"><p class="small muted">' + (a.on ? '觀眾可以用文字問問題。AI 先從下面的知識來源和補充資料找出相關段落，再照那些段落回答，不會上網找。' : '關閉後，前臺不會出現問答入口。') + '</p></div></section>' +
         '<div class="split mt-4"><section class="card"><div class="card__head"><h2 class="card__title">知識來源</h2></div><div class="card__body"><div class="stack stack--sm">' +
         SRC.map(([k, n]) => UI.check(n, a.sources[k], { act: 'ai-src', data: { k }, disabled: ro || off })).join('') + '</div><p class="field__hint mt-3">只會用已上架的內容；草稿不會被 AI 讀到。</p></div></section>' +
-        '<section class="card"><div class="card__head"><h2 class="card__title">開放的展覽</h2></div><div class="card__body"><div class="stack stack--sm">' +
-        exs.map(e => UI.check(e.feed.name + (hasVoice(e.id) ? '' : '（沒有語音導覽）'), !!a.exhibits[e.id], { act: 'ai-ex', data: { ex: e.id }, disabled: ro || off })).join('') + '</div><p class="field__hint mt-3">先開放有語音導覽的特展，觀察問答品質再擴大。</p></div></section></div>' +
+        '<section class="card"><div class="card__head"><h2 class="card__title">開放的位置</h2></div><div class="card__body"><div class="stack stack--sm">' +
+        UI.check('首頁（回答場館問題）', a.home, { act: 'ai-home', disabled: ro || off }) +
+        exs.map(e => UI.check(e.feed.name + (hasVoice(e.id) ? '' : '（沒有語音導覽）'), !!a.exhibits[e.id], { act: 'ai-ex', data: { ex: e.id }, disabled: ro || off })).join('') + '</div><p class="field__hint mt-3">展覽頁回答那檔展覽和場館的問題。先開放有語音導覽的特展，觀察問答品質再擴大。</p></div></section></div>' +
+        '<section class="card mt-4"><div class="card__head"><h2 class="card__title">AI 補充資料</h2><span class="card__meta">只給 AI 查，前臺不會列出檔案。不用按「儲存設定」，整理好就生效</span><span class="card__grow"></span>' + (ro ? '' : UI.filePick('上傳檔案', { sm: true, accept: DOC_ACCEPT, act: 'ai-doc', aria: '上傳補充資料' })) + '</div><div id="ai-docs">' + docBody() + '</div></section>' +
         '<section class="card mt-4"><div class="card__head"><h2 class="card__title">預設提問</h2><span class="card__meta">問答框下方的建議問題，最多 4 個</span></div><div class="card__body"><div class="stack stack--sm">' +
         a.prompts.map((p, i) => '<div class="row">' + input({ id: 'ai-p-' + i, value: p, cls: 'grow', disabled: ro || off, attrs: { 'data-input': 'ai-p', 'data-i': i, maxlength: 30, 'aria-label': '預設提問 ' + (i + 1) } }) + (ro ? '' : btn('移除預設提問 ' + (i + 1), { variant: 'ghost', sm: true, icon: 'trash', iconOnly: true, act: 'ai-p-del', data: { i }, disabled: off })) + '</div>').join('') +
         '</div>' + (ro || a.prompts.length >= 4 ? '' : '<div class="row mt-3">' + btn('加入預設提問', { variant: 'ghost', sm: true, icon: 'plus', act: 'ai-p-add', disabled: off }) + '</div>') + '</div></section>' +
         '<section class="card"><div class="card__head"><h2 class="card__title">回答設定</h2></div><div class="card__body">' +
-        field('查無資料時的固定回覆', textarea({ id: 'ai-fb', value: a.fallback, disabled: ro || off, error: !a.fallback.trim() }), { id: 'ai-fb', req: '必填', error: a.fallback.trim() ? '' : '請填寫固定回覆', hint: '知識來源裡找不到答案時，AI 不會自己編，一律回這段話。' }) +
+        field('查無資料時的固定回覆', textarea({ id: 'ai-fb', value: a.fallback, disabled: ro || off, error: !a.fallback.trim() }), { id: 'ai-fb', req: '必填', error: a.fallback.trim() ? '' : '請填寫固定回覆', hint: '知識來源和補充資料裡都找不到答案時，AI 不會自己編，一律回這段話。' }) +
+        '<p class="small muted mt-4">每則回答下方都會列出處：後臺內容附上那一頁的連結，補充資料只列名稱。</p>' +
         '<div class="fieldrow mt-5"><div class="field"><span class="field__label">「由 AI 產生」標示</span>' + toggle('在每則回答下方顯示', a.label, { id: 'ai-label', act: 'ai-label', disabled: ro || off }) + '</div>' +
         field('標示文字', input({ id: 'ai-lt', value: a.labelText, disabled: ro || off || !a.label, attrs: { 'data-input': 'ai-f', 'data-k': 'labelText', maxlength: 30 } }), { id: 'ai-lt' }) + '</div></div></section>' +
         '<p class="small muted"><a href="#/usage">看 AI 與翻譯使用量</a></p></div>';
     },
     onField() {},
+    files: { 'ai-doc'(f) { DOC.err = docBad(f); docPaint(); if (!DOC.err) docDialog(null, f); } },
     acts: {
+      'ai-home'(el) { AI.d.home = el.checked; AI.refresh(); },
+      'ad-on'(el) { const d = Store.aiDoc(el.dataset.id); Store.editAiDoc(d.id, { on: !d.on }); docPaint(); UI.toast(d.on ? 'AI 可以用「' + d.name + '」回答了' : '已停用「' + d.name + '」，AI 不會再用它回答'); },
+      'ad-edit'(el) { docDialog(Store.aiDoc(el.dataset.id)); },
+      async 'ad-del'(el) {
+        const d = Store.aiDoc(el.dataset.id), ok = await UI.confirm({ title: '刪除「' + d.name + '」？', ok: '刪除', danger: true, body: '<p>刪除後 AI 不會再用這份資料回答，檔案也不能復原。只是暫時不用的話，可以關閉「給 AI 使用」。</p>' });
+        if (!ok) return; Store.deleteAiDoc(d.id); docPaint(); UI.toast('已刪除「' + d.name + '」');
+      },
       'ai-on'() { AI.d.on = !AI.d.on; App.paint(true); document.getElementById('ai-on').focus(); },
       'ai-src'(el) { AI.d.sources[el.dataset.k] = el.checked; AI.refresh(); },
       'ai-ex'(el) { AI.d.exhibits[el.dataset.ex] = el.checked; AI.refresh(); },
@@ -327,9 +376,11 @@
         const a = AI.d; a.fallback = document.getElementById('ai-fb').value; a.prompts = a.prompts.map(x => x.trim()).filter(Boolean);
         if (!a.fallback.trim()) { App.paint(true); document.getElementById('ai-fb').focus(); return; }
         if (a.on && !Object.values(a.sources).some(Boolean)) { UI.toast('至少要勾一個知識來源', { kind: 'error' }); return; }
+        if (a.on && !a.home && !Object.values(a.exhibits).some(Boolean)) { UI.toast('至少要開放一個位置', { kind: 'error' }); return; }
         const b = st().conf.ai, ch = [], names = (o, list) => list.filter(([k]) => o[k]).map(x => x[1]).join('、') || '（無）';
         if (a.on !== b.on) ch.push({ label: 'AI 導覽問答', before: onOff(b.on), after: onOff(a.on) });
         if (names(a.sources, SRC) !== names(b.sources, SRC)) ch.push({ label: '知識來源', before: names(b.sources, SRC), after: names(a.sources, SRC) });
+        if (a.home !== b.home) ch.push({ label: '首頁問答', before: onOff(b.home), after: onOff(a.home) });
         const exl = st().exhibits.map(e => [e.id, e.feed.name]); if (names(a.exhibits, exl) !== names(b.exhibits, exl)) ch.push({ label: '開放的展覽', before: names(b.exhibits, exl), after: names(a.exhibits, exl) });
         if (a.prompts.join('｜') !== b.prompts.join('｜')) ch.push({ label: '預設提問', before: b.prompts.join('、'), after: a.prompts.join('、') });
         if (a.fallback !== b.fallback) ch.push({ label: '查無資料時的固定回覆', before: b.fallback, after: a.fallback });
